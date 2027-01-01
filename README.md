@@ -30,6 +30,18 @@ Parry its fire by touching it, tag between heroes with a swipe, and chain two he
 
 Three levels, parry streaks that heal and hit harder, and a best time to beat on each level.
 
+## Elements that behave, not just glow
+
+| Ice stops things | Water moves things |
+|---|---|
+| ![The Tollkeeper frozen solid while frost covers the screen](docs/shots/ice.webp) | ![A wave breaking over the Tollkeeper](docs/shots/water.webp) |
+
+| Life holds and heals | Mix them |
+|---|---|
+| ![Thorned roots binding the Tollkeeper](docs/shots/life.webp) | ![A frozen Tollkeeper shattering into steam](docs/shots/shattered.webp) |
+
+Every hero can use them. Soak the boss and it freezes faster. Blast it while frozen and it shatters. Bind it with roots and Vulka can set them alight.
+
 ## Poses are code
 
 Each finger pose is a token in a small language. It compiles live on screen and can be edited while playing.
@@ -44,6 +56,8 @@ pinch + pinch: rift "Torn Horizon"
 
 - **Tracking** runs in two Web Workers (MediaPipe Hands and Selfie Segmentation), so it never blocks the video.
 - **Fire** is a real-time fluid simulation on the GPU, fed by the outline of the player's body.
+- **Water, ice and plants** share one material pass: water refracts the live webcam, ice is faceted, vines are lit from their own shape.
+- **Fight view** slides the webcam so the player stays on the left, following their position, and the boss gets the right side.
 - **Picture** is HDR with bloom, gravitational lensing, shockwave refraction and impact frames, written in GLSL for WebGL 2.
 - **Webcam** is shown natively with the effects layered on top, and effect quality adapts to the machine.
 - **Sound** is synthesised live with Web Audio. There are no audio files.
