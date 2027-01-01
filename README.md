@@ -28,6 +28,8 @@ Every fighter has their own energy, sound, move set, transformations and ultimat
 
 Parry its fire by touching it, tag between heroes with a swipe, and chain two heroes for one of six team combos. Hold both fists at full power and all three strike together.
 
+Three levels, parry streaks that heal and hit harder, and a best time to beat on each level.
+
 ## Poses are code
 
 Each finger pose is a token in a small language. It compiles live on screen and can be edited while playing.
@@ -46,11 +48,14 @@ pinch + pinch: rift "Torn Horizon"
 - **Webcam** is shown natively with the effects layered on top, and effect quality adapts to the machine.
 - **Sound** is synthesised live with Web Audio. There are no audio files.
 - **Privacy:** video never leaves the device.
+- **Recovery:** the fight pauses when the tab is hidden, and the picture comes back after a graphics reset or a webcam unplug.
 
 Plain JavaScript, GLSL and one HTML file. No framework and no build step.
 
 ## Play
 
 Open `index.html` in Chrome, allow the camera, and hold a fist. No camera? Choose **Try with mouse**.
+
+Press `P` to pause, `M` for the move list and `R` to record a clip with sound.
 
 Contains bright flashes. Reduced-motion settings turn them off.

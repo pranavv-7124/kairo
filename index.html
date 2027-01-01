@@ -52,9 +52,18 @@ video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;transform:s
 #src{flex:1 0 230px;width:100%;resize:none;border:1px solid #ffffff30;background:#000;color:var(--text);font:500 16px/1.6 "JetBrains Mono",monospace;padding:12px;white-space:pre;overflow:auto}
 #err{font-weight:600;color:#ff9a7a;white-space:pre-line}#err.ok{color:#b9d8c0}
 #book code{font:500 14px "JetBrains Mono",monospace;color:#ffc9a8}
+#more{position:fixed;right:18px;top:68px;display:grid;gap:6px;width:min(290px,calc(100vw - 36px));z-index:3}#more button{text-align:start;background:#08080aee}
+#moves{position:fixed;left:18px;top:16px;display:grid;gap:2px;pointer-events:none;font-size:14px;text-shadow:0 1px 4px #000,0 0 10px #000}
+#moves div{display:flex;align-items:center;gap:8px;opacity:.72;padding:1px 8px 1px 2px}#moves div.on{opacity:1;background:#08080acc;box-shadow:inset 3px 0 var(--hot)}#moves b{font-weight:600}
+#moves svg{width:30px;height:34px;overflow:visible;fill:none;stroke:#f3f1ee;stroke-width:.17;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 2px #000)}#moves i{font-style:normal;opacity:.8}
+#hold{position:fixed;inset:0;display:grid;place-items:center;background:#050507c4;z-index:5;text-align:center}#hold h2{font:800 clamp(40px,7vw,76px)/1 Cinzel,Georgia,serif;margin:0 0 22px}
+@media(max-width:700px){#bar button{padding:0 11px;font-size:14px}#bar{gap:5px}#moves{top:112px;font-size:13px}#moves svg{width:24px;height:27px}#poses button{padding:0 9px;font-size:13px}}
 @media(max-width:700px){#book{top:126px;bottom:16px}}
 </style>
-<nav id="bar" hidden><button id="fight" class="hot" title="Summon the boss (B)">Fight</button><button id="tag" title="Switch hero (Q or E, or swipe an open hand)">Tag</button><button id="bookBtn" aria-pressed="false">Spellbook</button><button id="rec" aria-pressed="false">Record</button><button id="snd" aria-pressed="true">Sound</button><button id="qual" title="Effect quality. The camera picture stays sharp at every level.">Auto</button><button id="quit">Exit</button></nav>
+<nav id="bar" hidden><button id="fight" class="hot" title="Summon the boss (B)">Fight</button><button id="tag" title="Switch hero (Q or E, or swipe an open hand)">Tag</button><button id="mvBtn" aria-pressed="true" title="Show the move list (M)">Moves</button><button id="rec" aria-pressed="false" title="Record a clip with sound (R)">Record</button><button id="moreBtn" aria-expanded="false">More</button></nav>
+<div id="more" hidden><button id="pauseBtn">Pause</button><button id="level">Level: Fair</button><button id="bookBtn" aria-pressed="false">Spellbook</button><button id="snd" aria-pressed="true">Sound</button><button id="qual" title="Effect quality. The camera picture stays sharp at every level.">Auto</button><button id="quit">Exit</button></div>
+<section id="moves" hidden aria-label="Move list"></section>
+<div id="hold" hidden role="dialog" aria-modal="true" aria-label="Paused"><div><h2>Paused</h2><button id="resume" class="hot">Resume</button></div></div>
 <div id="poses" hidden></div>
 <aside id="book" hidden>
   <h2>Spellbook</h2>
@@ -140,10 +149,9 @@ function parse(text){
 const slots=[0,1].map(i=>({i,on:false,p:null,seen:-9,pose:'',cand:'',n:0,hist:[],v:{x:0,y:0},c:{x:0,y:0},size:80,since:0,store:{}}));
 function classify(p){
   const palm=dist(p[0],p[9])||1,ext=[8,12,16,20].map(t=>dist(p[t],p[0])>dist(p[t-2],p[0])*1.12);
-  const thumb=dist(p[4],p[17])>dist(p[3],p[17])*1.04&&dist(p[4],p[5])>palm*.45;
   if(dist(p[4],p[8])<palm*.32&&dist(p[8],p[0])>palm*1.12)return'pinch';
   const k=ext.map(Number).join('');
-  if(k==='0000')return'fist';if(k==='1111')return'open';if(k==='1000')return'point';if(k==='1100')return'peace';if(k==='1001')return'horns';if(k==='0001'&&thumb)return'shaka';
+  if(k==='0000')return'fist';if(k==='1111')return'open';if(k==='1000')return'point';if(k==='1100')return'peace';if(k==='1001')return'horns';if(k==='0001')return'shaka';
   return''}
 let gap=.03,fed=0;
 function feed(list){gap=lerp(gap,clamp(now-fed,0,1),.3);fed=now;                    // list of 21-point hands in stage pixels
@@ -188,9 +196,9 @@ function say(t,hot){log.push({t,hot,at:now});if(log.length>6)log.shift()}
 function title(t,fx){tit={t,k:KANJI[fx]||'',at:now,big:fx==='eclipse'||fx==='burst'}}
 
 /* ---------- sound: everything is synthesised here, through one compressor and a hall echo ---------- */
-let ac=null,hum=null,sound=true,out=null,hall=null,dirt=null,white=null;
+let ac=null,hum=null,sound=true,out=null,hall=null,dirt=null,white=null,tape=null;
 function audio(){try{ac=ac||new(window.AudioContext||webkitAudioContext)();ac.resume();if(out)return;
-  const cp=ac.createDynamicsCompressor();cp.threshold.value=-16;cp.ratio.value=5;cp.attack.value=.004;cp.release.value=.22;out=ac.createGain();out.gain.value=.85;out.connect(cp).connect(ac.destination);
+  const cp=ac.createDynamicsCompressor();cp.threshold.value=-16;cp.ratio.value=5;cp.attack.value=.004;cp.release.value=.22;out=ac.createGain();out.gain.value=.85;out.connect(cp).connect(ac.destination);tape=ac.createMediaStreamDestination();cp.connect(tape);
   const R=ac.sampleRate,n=R*2.8|0,ir=ac.createBuffer(2,n,R);for(let c=0;c<2;c++){const d=ir.getChannelData(c);let lp=0;for(let i=0;i<n;i++){const k=i/n;lp+=(Math.random()*2-1-lp)*(.75-.62*k);d[i]=lp*(1-k)**3.2}}
   const cv=ac.createConvolver();cv.buffer=ir;hall=ac.createGain();hall.gain.value=.55;hall.connect(cv).connect(out);
   dirt=ac.createWaveShaper();const w=new Float32Array(1024);for(let i=0;i<1024;i++)w[i]=Math.tanh((i/512-1)*3.4);dirt.curve=w;const dg=ac.createGain();dg.gain.value=.5;dirt.connect(dg);dg.connect(out);dg.connect(hall);
@@ -371,17 +379,21 @@ const MOVES={idle(){},
   attacking(){fsm.kept=now;if(since()>.55)go('recovering')},
   recovering(c){if(c)go('charging');else if(since()>.7)go('idle')}};
 const charge=()=>slots.some(s=>s.charging&&now-s.charging<.12);
-function brain(dt){zoomT=1;const c=charge();if(c&&wipe.on&&now>wipe.at-.3){wipe.on=false}sw=sweep(dt);swipes();assemble(dt);bossStep(dt);if(c&&fsm.state==='idle')go('charging');MOVES[fsm.state](c);if(fsm.stage&&now-fsm.kept>12){fsm.stage--;fsm.kept=now;say(`fighter.stage = ${fsm.stage}`)}if(fsm.stage&&fsm.state!=='transforming'&&!wipe.on)auraT=Math.max(auraT,.12+fsm.stage*.07)}
+function brain(dt){zoomT=1;const c=charge();if(c&&wipe.on&&now>wipe.at-.3){wipe.on=false}sw=sweep(dt);for(let i=0;i<queue.length;)if(queue[i].at<=now)queue.splice(i,1)[0].f();else i++;swipes();assemble(dt);bossStep(dt);if(c&&fsm.state==='idle')go('charging');MOVES[fsm.state](c);if(fsm.stage&&now-fsm.kept>12){fsm.stage--;fsm.kept=now;say(`fighter.stage = ${fsm.stage}`)}if(fsm.stage&&fsm.state!=='transforming'&&!wipe.on)auraT=Math.max(auraT,.12+fsm.stage*.07)}
 /* ---------- the Tollkeeper: a boss fight ---------- */
 const boss={on:false,state:'off',at:0,k:0,hp:0,max:420,you:100,flash:0,melt:0,swing:0,wind:0,x:0,y:0,r:1,look:0,next:0,start:0},balls=[],pops=[];
 const fighting=()=>boss.on&&boss.state!=='enter'&&boss.state!=='dead'&&boss.state!=='won'&&boss.state!=='fell';
+const LEVELS={calm:{hp:320,hit:5,gap:5.6,T:2.5,n:0,heal:6},fair:{hp:400,hit:7,gap:4.7,T:2.15,n:.35,heal:5},brutal:{hp:520,hit:12,gap:3.3,T:1.5,n:1,heal:3}};
+let level='fair',streak=0;try{level=LEVELS[localStorage.getItem('kairo.level')]?localStorage.getItem('kairo.level'):level}catch(e){}
+const best=()=>{try{return+localStorage.getItem('kairo.best.'+level)||0}catch(e){return 0}};
+function setLevel(l){level=l;try{localStorage.setItem('kairo.level',l)}catch(e){}$('level').textContent=`Level: ${l[0].toUpperCase()+l.slice(1)}`+(best()?`, best ${best()}s`:'')}
 function bossGo(st){boss.state=st;boss.at=now}
-function summon(){Object.assign(boss,{on:true,hp:boss.max,you:100,flash:0,melt:0,wind:0,start:now});balls.length=pops.length=0;bossGo('enter');title('The Tollkeeper','burst');tit.k='\u9418\u5b88';bell(98,5,.5);setTimeout(()=>boss.on&&bell(98,5,.4),900);say('boss.awaken()',1);$('fight').textContent='Retreat'}
-function dismiss(){boss.on=false;balls.length=0;bossGo('off');$('fight').textContent='Fight'}
+function summon(){streak=0;boss.max=LEVELS[level].hp;Object.assign(boss,{on:true,hp:boss.max,you:100,flash:0,melt:0,wind:0,start:now});balls.length=pops.length=0;bossGo('enter');title('The Tollkeeper','burst');tit.k='\u9418\u5b88';bell(98,5,.5);queue.push({at:now+.9,f:()=>bell(98,5,.4)});say('boss.awaken()',1);$('fight').textContent='Retreat'}
+function dismiss(){boss.on=false;balls.length=queue.length=0;bossGo('off');$('fight').textContent='Fight'}
 function pop(t,x,y,big){if(pops.length>24)pops.shift();pops.push({t,x:x+rnd(30,-30),y,at:now,big})}
 function hurt(n,x,y,quiet){if(!fighting())return;n*=boss.state==='stagger'?1.6:1;boss.hp=Math.max(0,boss.hp-n);boss.flash=Math.max(boss.flash,clamp(n/40,.05,.8));if(!quiet)pop(Math.round(n),x??boss.x,y??boss.y,n>30);
   if(n>34&&boss.state==='fight'){bossGo('stagger');balls.length=0;bell(147,2,.35)}
-  if(!boss.hp){bossGo('dead');balls.length=0;const c={x:boss.x,y:boss.y};shocks.push({x:c.x,y:c.y,t:0,k:1.3,v:1.2});splat(c.x,c.y,H*.12,3,0,0,4);for(let i=0;i<90;i++)shard(c.x+rnd(1,-1)*boss.r,c.y+rnd(1,-1)*boss.r,rnd(1,-1)*H*.8,-H*rnd(1,.1),rnd(3,1.5));impact(1.5,c);boom(1);bell(73,6,.7);bell(77,6,.5,.05);title(`Silenced in ${Math.round(now-boss.start)}s`,'burst');tit.k='\u52dd'}}
+  if(!boss.hp){bossGo('dead');balls.length=0;const c={x:boss.x,y:boss.y};shocks.push({x:c.x,y:c.y,t:0,k:1.3,v:1.2});splat(c.x,c.y,H*.12,3,0,0,4);for(let i=0;i<90;i++)shard(c.x+rnd(1,-1)*boss.r,c.y+rnd(1,-1)*boss.r,rnd(1,-1)*H*.8,-H*rnd(1,.1),rnd(3,1.5));impact(1.5,c);boom(1);bell(73,6,.7);bell(77,6,.5,.05);const tm=Math.round(now-boss.start),b0=best(),rec=!b0||tm<b0;if(rec)try{localStorage.setItem('kairo.best.'+level,tm)}catch(e){}title(rec?`New best: ${tm}s`:`Silenced in ${tm}s`,'burst');tit.k='\u52dd';setLevel(level)}}
 let drip=0;
 function bossStep(dt){
   boss.k=lerp(boss.k,boss.on?1:0,1-Math.exp(-dt*(boss.on?1.6:4)));boss.flash*=Math.exp(-dt*7);boss.r=H*.2;if(!boss.on)return;
@@ -391,11 +403,11 @@ function bossStep(dt){
   if(boss.state==='fell'){if(t>2.8){dismiss();$('fight').textContent='Try again'}return}
   if(boss.state==='stagger'){boss.wind*=Math.exp(-dt*6);if(t>1.9){bossGo('fight');boss.next=now+.9}}
   if(boss.state==='fight'){const lead=boss.next-now;boss.wind=lerp(boss.wind,lead<.9?1:0,1-Math.exp(-dt*6));
-    if(lead<0&&!asm&&!ult){const n=rage?3:1+(Math.random()<.45);for(let i=0;i<n;i++)balls.push({tx:W*rnd(.84,.16),ty:H*rnd(.78,.34),t:-i*.32,T:rage?1.45:1.9});boss.next=now+(rage?3.1:4.1);bell(rage?131:98,3,.4);shocks.push({x:boss.x,y:boss.y+boss.r*.4,t:0,k:.35,v:.8});shake=Math.max(shake,.25)}}
+    if(lead<0&&!asm&&!ult){const L=LEVELS[level],n=(rage?2:1)+(Math.random()<L.n?1:0);for(let i=0;i<n;i++)balls.push({tx:W*rnd(.84,.16),ty:H*rnd(.78,.34),t:-i*.32,T:L.T*(rage?.82:1)});boss.next=now+L.gap*(rage?.78:1);bell(rage?131:98,3,.4);shocks.push({x:boss.x,y:boss.y+boss.r*.4,t:0,k:.35,v:.8});shake=Math.max(shake,.25)}}
   // moves that hurt by staying on it
   let d=0;slots.forEach(s=>{if(orbs[s.i]>.5&&s.orb&&now-s.orb<.1)d+=7});if(hole.k>.5)d+=17;if(rift.k>.5)d+=9;d+=worms.length*9+vents.length*3.4;if(moths.length>20)d+=moths.length*.09;drip+=d*dt;if(drip>6){hurt(drip,boss.x+rnd(1,-1)*boss.r*.6,boss.y+rnd(1,-1)*boss.r*.5);drip=0}
-  for(let i=balls.length;i--;){const b=balls[i];b.t+=dt;const u=b.t/b.T;if(u>.35){const s=h.find(s=>Math.min(dist(s.c,{x:b.tx,y:b.ty}),dist(s.p[8],{x:b.tx,y:b.ty}))<H*.1);if(s&&u>.5){balls.splice(i,1);power=clamp(power+.18,0,1.5);fsm.kept=now;hurt(8,b.tx,b.ty);pop('Parry',b.tx,b.ty-H*.05);shocks.push({x:b.tx,y:b.ty,t:0,k:.35,v:.6});for(let j=0;j<30;j++)ember(b.tx,b.ty,rnd(1,-1)*H*.9,rnd(1,-1)*H*.9,.6,2);tone(1180,1760,.35,.25,{type:'triangle',echo:1});noise(.12,6000,2500,.3);say('parry()',1);continue}}
-    if(u>=1){balls.splice(i,1);boss.you=Math.max(0,boss.you-(rage?12:10));hitAt=now;shake=Math.max(shake,.9);tone(120,36,.5,.8);noise(.3,900,120,.6,{type:'lowpass'});if(!boss.you){bossGo('fell');balls.length=0;title('You fell','burst');tit.k='\u6557';bell(65,6,.6)}}}}
+  for(let i=balls.length;i--;){const b=balls[i];b.t+=dt;const u=b.t/b.T;if(u>.35){const s=h.find(s=>Math.min(dist(s.c,{x:b.tx,y:b.ty}),dist(s.p[8],{x:b.tx,y:b.ty}))<H*.1);if(s&&u>.5){balls.splice(i,1);power=clamp(power+.18,0,1.5);fsm.kept=now;streak++;boss.you=Math.min(100,boss.you+LEVELS[level].heal);hurt(8+Math.min(streak,6)*2,b.tx,b.ty);pop(streak>1?`Parry x${streak}`:'Parry',b.tx,b.ty-H*.05);shocks.push({x:b.tx,y:b.ty,t:0,k:.35,v:.6});for(let j=0;j<30;j++)ember(b.tx,b.ty,rnd(1,-1)*H*.9,rnd(1,-1)*H*.9,.6,2);tone(1180*1.06**Math.min(streak,8),1760*1.06**Math.min(streak,8),.35,.25,{type:'triangle',echo:1});noise(.12,6000,2500,.3);say('parry()',1);continue}}
+    if(u>=1){balls.splice(i,1);streak=0;boss.you=Math.max(0,boss.you-LEVELS[level].hit*(rage?1.3:1));hitAt=now;shake=Math.max(shake,.9);tone(120,36,.5,.8);noise(.3,900,120,.6,{type:'lowpass'});if(!boss.you){bossGo('fell');balls.length=0;title('You fell','burst');tit.k='\u6557';bell(65,6,.6)}}}}
 let hitAt=-9;
 /* ---------- tag-in, team combos and Assemble ---------- */
 let tagAt=-9,cast={who:'',at:-9},primed={who:'',at:-9},asm=null,asmNext=0;const TEAM=['vulka','oriel','yura'];
@@ -406,7 +418,7 @@ function tag(dir){if(mode==='intro'||now-tagAt<1||ult||asm)return;if(now-cast.at
 function swipes(){for(const s of slots){if(!s.on||now-tagAt<1)continue;const v=s.v.x/H;if((s.pose==='open'||s.cand==='open')&&Math.abs(v)>1.45&&Math.abs(s.v.y)<Math.abs(s.v.x)*.6){s.sw=(s.sw||0)+1;if(s.sw>2){s.sw=0;tag(v>0?1:-1)}}else s.sw=0}}
 function teamUp(s,p){                           // called when a blast lands while another hero has primed the boss
   if(primed.who===who||!primed.who||now-primed.at>8)return 1;const k=`${primed.who}>${who}`,[n,j]=COMBO[k];primed.who='';title(n,'burst');tit.k=j;tit.team=now;say(`team.combo("${n}")`,1);const c=fighting()?{x:boss.x,y:boss.y}:{x:W/2,y:H*.42};setEl({color:FIGHTERS[k.split('>')[0]].el});
-  const later=(ms,f)=>setTimeout(()=>mode!=='intro'&&f(),ms);
+  const later=(ms,f)=>queue.push({at:now+ms/1000,f});
   if(k==='vulka>oriel')for(let i=0;i<9;i++)later(i*70,()=>{const d=H*1.1,x=c.x+rnd(1,-1)*H*.4,y=c.y+rnd(1,-.4)*H*.3;rocks.push({x:x+d*.62,y:y-d,vx:-d*1.13,vy:d*1.82,t:0,r:H*rnd(.042,.02)})});
   if(k==='oriel>vulka'){hole.x=X(c.x);hole.y=Y(c.y);hole.r=.15;hole.k=1;later(330,()=>{hole.k=0;shocks.push({x:c.x,y:c.y,t:0,k:1.3,v:2});splat(c.x,c.y,H*.1,3,0,0,4);boom(1)})}
   if(k==='vulka>yura')for(let i=0;i<70;i++)moths.push({x:c.x,y:c.y,vx:rnd(1,-1)*H*1.5,vy:rnd(1,-1)*H*1.5,ph:rnd(TAU),r:H*rnd(.04,.016),orb:2,life:rnd(1.6,.8),s});
@@ -463,7 +475,11 @@ function geometry(){vn=0;const u=H/900;for(const b of bolts){const f=(1-b.t/b.li
   if(shards.length){const keep=vn,st=vn;for(const s of shards){const c=[0,1,2,3].map(i=>{const a=s.a+i*TAU/4,r=s.r*s.q[i];return[s.x+Math.cos(a)*r,s.y+Math.sin(a)*r*.8,(1-Math.sin(a))*.5]}),al=clamp(s.life*2,0,1);if(vn+36>vb.length)break;for(const i of[0,1,2,0,2,3]){vb[vn++]=c[i][0]/W*2-1;vb[vn++]=1-c[i][1]/H*2;vb[vn++]=1-c[i][2];vb[vn++]=1;vb[vn++]=al;vb[vn++]=0}}
     gl.bufferData(gl.ARRAY_BUFFER,vb.subarray(st,vn),gl.STREAM_DRAW);set(PR.geo,{solid:1});gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);gl.drawArrays(gl.TRIANGLES,0,(vn-st)/6);vn=keep}
   if(vn){gl.bufferData(gl.ARRAY_BUFFER,vb.subarray(0,vn),gl.STREAM_DRAW);set(PR.geo,{solid:0});gl.blendFunc(gl.ONE,gl.ONE);gl.drawArrays(gl.TRIANGLES,0,vn/6)}gl.disable(gl.BLEND)}
-function render(dt){
+let glLost=false;
+gc.addEventListener('webglcontextlost',e=>{e.preventDefault();glLost=true});
+gc.addEventListener('webglcontextrestored',()=>{gl.getExtension('EXT_color_buffer_float')||gl.getExtension('EXT_color_buffer_half_float');gl.getExtension('OES_texture_float_linear');for(const k in PR)delete PR[k];for(const k in sprite0)delete sprite0[k];T={};initGL();alloc();maskNew=camNew=true;blankGL=false;glLost=false});
+const sprite0={};
+function render(dt){if(glLost)return;
   const e=EL[cur&&now-cur.at<1.5?cur.c:ELN[element]];const ht=fsm.stage*.11;COL={c0:e[0].map(v=>v*(1+ht)),c1:e[1].map((v,i)=>lerp(v,e[0][i],ht)),c2:e[2].map((v,i)=>lerp(v,e[1][i],ht*.5))};
   const busy=mode!=='cam'||boss.k>.005||asm||splats.length||aura>.01||dark>.01||still<3||ult||spirit>.01||hole.k>.01||rift.k>.01||orbs[0]>.01||orbs[1]>.01||imp>0||embers.length||bolts.length||cuts.length||shocks.length||shards.length||moths.length||rocks.length||Object.keys(strokes).length;
   if(!busy){if(!blankGL){blankGL=true;gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT)}return}
@@ -568,7 +584,7 @@ function demo(dt){let u=(now-t0)%SHOWT,i=0;while(u>SHOW[i][0]){u-=SHOW[i][0];i++
 
 /* ---------- on-screen text ---------- */
 function hud(){
-  g.clearRect(0,0,W,H);if(mode==='intro')return;const c=EL[ELN[element]][1].map(v=>Math.round(255*Math.pow(v,.45))),hot=`rgb(${c})`,fs=clamp(H*.019,13,20),lh=fs*1.65,x=22,by=mode==='mouse'?H-(W<760?190:92):H-34;
+  g.clearRect(0,0,W,H);if(mode==='intro')return;const c=EL[ELN[element]][1].map(v=>Math.round(255*Math.pow(v,.45))),hot=`rgb(${c})`,fs=clamp(H*.019,13,20),lh=fs*1.65,x=22,by=mode==='mouse'?H-(W<500?206:W<760?150:92):H-34;
   g.textBaseline='middle';g.textAlign='left';log.forEach((l,i)=>{const n=(now-l.at)*70|0,age=log.length-1-i;g.globalAlpha=l.hot?1:clamp(1-age*.16,.15,1);g.font=`${l.hot?700:500} ${fs}px "JetBrains Mono",monospace`;g.fillStyle=l.hot?hot:'#f3f1ee';const tx=l.t.slice(0,n)+(age===0&&n<l.t.length?'_':'');g.lineWidth=3;g.strokeStyle='#000a';g.strokeText(tx,x,by-lh*age);g.fillText(tx,x,by-lh*age)});
   g.globalAlpha=.85;g.font=`600 ${fs*.85}px Sora,sans-serif`;g.fillStyle='#f3f1ee';const lab=`${FIGHTERS[who].name}, ${fsm.state}`;g.lineWidth=3;g.strokeStyle='#000a';g.strokeText(lab,x+236,by+lh*.8);g.fillText(lab,x+236,by+lh*.8);for(let i=0;i<3;i++){g.fillStyle=i<fsm.stage?hot:'#ffffff30';g.fillRect(x+i*75,by+lh*.8+7,70,3)}
   g.globalAlpha=power>.01?1:0;g.fillStyle='#ffffff30';g.fillRect(x,by+lh*.8,220,2);g.fillStyle=hot;g.fillRect(x,by+lh*.8-1,220*power/1.5,4);g.globalAlpha=1;
@@ -577,7 +593,7 @@ function hud(){
   if(tit){const t=now-tit.at,T=tit.big?2.6:1.7;if(t>T)tit=null;else{const a=clamp(t/.08,0,1)*clamp((T-t)/.5,0,1)*(1-sw),ch=[...tit.k],z=Math.min(H*(tit.big?.27:.19),W*.24),x0=W-Math.max(z*.72,60),y0=H*.42-(ch.length-1)*z*.52;g.textAlign='center';g.globalAlpha=a;g.fillStyle='#fff';ch.forEach((k,i)=>{const p=clamp((t-i*.09)/.12,0,1),s=lerp(calm?1:1.7,1,1-(1-p)**3);g.globalAlpha=a*p;g.font=`400 ${z*s}px "Yuji Boku","Noto Serif CJK JP",serif`;g.lineWidth=z*.05;g.strokeStyle=hot;g.globalAlpha*=.6;g.strokeText(k,x0,y0+i*z*1.04);g.globalAlpha=a*p;g.fillText(k,x0,y0+i*z*1.04)});
     g.globalAlpha=a;let ns=clamp(z*.2,20,46);g.font=`600 ${ns}px Cinzel,Georgia,serif`;g.textAlign='right';g.lineWidth=5;g.strokeStyle='#000';g.strokeText(tit.t,W-Math.max(z*.72,60)+z*.5,y0+ch.length*z*1.04-z*.25);g.fillText(tit.t,W-Math.max(z*.72,60)+z*.5,y0+ch.length*z*1.04-z*.25)}}
   g.globalAlpha=1;g.shadowBlur=0;
-  if(boss.on||boss.k>.05){const a=clamp(boss.k*1.4,0,1)*(boss.state==='dead'?1-boss.melt:1),bw=Math.min(W*.46,620),bx=(W-bw)/2,by2=W<760?132:84;g.textAlign='left';g.globalAlpha=a;g.fillStyle='#000a';g.fillRect(bx-2,by2-2,bw+4,12);g.fillStyle='#ff4a2a';g.fillRect(bx,by2,bw*boss.hp/boss.max,8);g.fillStyle='#fff';g.globalAlpha=a*boss.flash;g.fillRect(bx,by2,bw*boss.hp/boss.max,8);g.globalAlpha=a;g.font='600 17px Cinzel,Georgia,serif';g.lineWidth=4;g.strokeStyle='#000';const bn=boss.state==='stagger'?'The Tollkeeper, staggered':'The Tollkeeper';g.strokeText(bn,bx,by2-14);g.fillText(bn,bx,by2-14);
+  if(boss.on||boss.k>.05){const a=clamp(boss.k*1.4,0,1)*(boss.state==='dead'?1-boss.melt:1),bw=Math.min(W*.46,620),bx=(W-bw)/2,by2=W<760?92:84;g.textAlign='left';g.globalAlpha=a;g.fillStyle='#000a';g.fillRect(bx-2,by2-2,bw+4,12);g.fillStyle='#ff4a2a';g.fillRect(bx,by2,bw*boss.hp/boss.max,8);g.fillStyle='#fff';g.globalAlpha=a*boss.flash;g.fillRect(bx,by2,bw*boss.hp/boss.max,8);g.globalAlpha=a;g.font='600 17px Cinzel,Georgia,serif';g.lineWidth=4;g.strokeStyle='#000';const bn=boss.state==='stagger'?'The Tollkeeper, staggered':'The Tollkeeper';g.strokeText(bn,bx,by2-14);g.fillText(bn,bx,by2-14);
     const yy=by-lh*Math.min(log.length,6)-26;g.font='600 14px Sora,sans-serif';g.strokeText('Your guard',x,yy-14);g.fillText('Your guard',x,yy-14);g.fillStyle='#000a';g.fillRect(x-2,yy-2,224,10);g.fillStyle=boss.you>30?'#f3f1ee':'#ff4a2a';g.fillRect(x,yy,220*boss.you/100,6);
     for(const b of balls){if(b.t<0)continue;const u=b.t/b.T,e=u*u*(3-2*u),px=lerp(boss.x,b.tx,e),py=lerp(boss.y+boss.r*.3,b.ty,e)-Math.sin(u*Math.PI)*H*.12,R=H*lerp(.014,.062,u);g.globalAlpha=.9;g.lineWidth=3;g.strokeStyle=u>.5?'#fff':'#ff4a2a';g.beginPath();g.arc(b.tx,b.ty,H*lerp(.17,.075,u),0,TAU);g.stroke();const q=g.createRadialGradient(px,py,0,px,py,R*2);q.addColorStop(0,'#fff');q.addColorStop(.28,'#ffd0a8');q.addColorStop(.5,'#ff3b1a');q.addColorStop(1,'#ff3b1a00');g.fillStyle=q;g.globalAlpha=1;g.beginPath();g.arc(px,py,R*2,0,TAU);g.fill()}
     if(boss.state==='fight'&&now-boss.start<11){g.globalAlpha=.95;g.textAlign='center';g.font='600 17px Sora,sans-serif';g.fillStyle='#fff';g.strokeStyle='#000';g.lineWidth=5;const m='Touch the circles to parry. Blast the bell.';g.strokeText(m,W/2,by2+34);g.fillText(m,W/2,by2+34)}}
@@ -596,15 +612,18 @@ function setQ(v){if(Math.abs(v-q)>.01){q=v;alloc()}slow=fast=0}
 function tune(dt){if(document.hidden||dt>.4)return;fps=lerp(fps,1/Math.max(dt,.004),.05);if(now-shownFps>.5){shownFps=now;$('qual').textContent=`${setq[0].toUpperCase()+setq.slice(1)}: effects ${Math.round(fps)}`+(mode==='cam'?`, webcam ${Math.round(camFps)}, hands ${Math.round(trackFps)}`:'')}
   if(window.KAIRO_Q||setq!=='auto')return;const lim=mode==='cam'?.043:.024;if(dt>lim){slow++;fast=0}else if(dt<lim*.8){fast++;slow=Math.max(0,slow-1)}if(slow>40&&q>.41){setQ(Math.max(.4,q-.12))}else if(fast>900&&q<.8){setQ(q+.1)}}
 const rc=document.createElement('canvas'),rg=rc.getContext('2d');function sizeRec(){const k=Math.min(1,1920/gc.width);rc.width=gc.width*k&~1;rc.height=gc.height*k&~1}
+let paused=false,skip=0,lastMs=0;const queue=[];
+function pause(on){if(mode==='intro'||paused===on)return;paused=on;$('hold').hidden=!on;if(ac)on?ac.suspend():ac.resume();if(on)$('resume').focus()}
 function frame(ms){
-  const t=ms/1000,raw=t-now;if(mode==='cam'&&raw<.029){requestAnimationFrame(frame);return}const dt=clamp(raw,.001,.05);now=t;tune(raw);
+  if(lastMs&&(paused||ms-lastMs>400))skip+=ms-lastMs-(paused?0:16);lastMs=ms;if(paused){requestAnimationFrame(frame);return}
+  const t=(ms-skip)/1000,raw=t-now;if(mode==='cam'&&raw<.029){requestAnimationFrame(frame);return}const dt=clamp(raw,.001,.05);now=t;tune(raw);
   if(mode==='intro'){shown=demo(dt);feed(shown);blank();figure(...demo.fig)}
   else if(mode==='mouse'){const z=Math.min(W,H)*.15;shown=[fakes[0].step(mouse.x,mouse.y,z,mouse.pose,0,dt)];if(mouse.two)shown.push(fakes[1].step(W-mouse.x,mouse.pose==='pinch'?mouse.y+(mouse.y<H*.5?.2:-.2)*H:mouse.y,z,mouse.pose,0,dt));feed(shown);blank();shown.forEach(handMask)}
   for(const s of slots)if(s.on&&now-s.seen>Math.max(.45,gap*3)){s.on=false;s.gone=now;s.pose=s.cand='';s.hist=[]}
   if(!slots.some(s=>s.charging&&now-s.charging<1.4))power=Math.max(0,power-dt*.5);
   try{drone();drums()}catch(e){}
   for(const[r,a,b]of activeRules()){const o=r.fx==='charge'?r.o:{...r.o,size:(r.o.size||1)*boost()};if(DUO.includes(r.fx))held[r.fx](a,b,o,dt);else{held[r.fx](a,null,o,dt);if(b)held[r.fx](b,null,o,dt)}}
-  brain(dt);freeze=Math.max(0,freeze-dt);const sdt=calm||!freeze?dt:dt*.04;vt+=sdt;step(sdt);render(sdt);hud();if(recorder){if(mode==='cam'){const v=crop();rg.save();rg.translate(rc.width,0);rg.scale(-1,1);rg.drawImage(cam,v.sx,v.sy,v.sw,v.sh,0,0,rc.width,rc.height);rg.restore()}rg.drawImage(gc,0,0,rc.width,rc.height);rg.drawImage(cv,0,0,rc.width,rc.height)}
+  brain(dt);freeze=Math.max(0,freeze-dt);const sdt=calm||!freeze?dt:dt*.04;vt+=sdt;step(sdt);render(sdt);hud();light();if(recorder){if(mode==='cam'){const v=crop();rg.save();rg.translate(rc.width,0);rg.scale(-1,1);rg.drawImage(cam,v.sx,v.sy,v.sw,v.sh,0,0,rc.width,rc.height);rg.restore()}rg.drawImage(gc,0,0,rc.width,rc.height);rg.drawImage(cv,0,0,rc.width,rc.height)}
   requestAnimationFrame(frame)}
 
 /* Runs one tracker on its own thread. The tracking library expects a page, so give it the few page parts it uses. */
@@ -641,25 +660,25 @@ async function startCam(){
   audio();$('note').textContent='Asking for your camera';
   try{stream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30},facingMode:'user'}})}
   catch(e){$('note').textContent=e.name==='NotFoundError'?'No camera found. The mouse version works without one.':'The camera is blocked here. Allow it in the browser, or try the mouse version.';return}
-  stream.getVideoTracks()[0].applyConstraints({frameRate:{min:24,ideal:30}}).catch(()=>{});cam.srcObject=stream;await cam.play();play('cam');cam.classList.add('on');camAt=now;const id=++run;
+  stream.getVideoTracks()[0].addEventListener('ended',()=>{if(mode==='cam'){pause(false);stop();$('note').textContent='Your webcam was disconnected. Plug it in, then start again.'}});stream.getVideoTracks()[0].applyConstraints({frameRate:{min:24,ideal:30}}).catch(()=>{});cam.srcObject=stream;await cam.play();play('cam');cam.classList.add('on');camAt=now;const id=++run;
   track(id).catch(()=>{if(run!==id)return;stop();$('note').textContent='The hand tracker could not load. Check your connection and try again.'})}
-function clear(){vents.length=rocks.length=moths.length=embers.length=shards.length=bolts.length=cuts.length=shocks.length=worms.length=log.length=0;strokes={};ult=tit=duo=asm=null;cast.who=primed.who='';tagAt=-9;Object.assign(boss,{on:false,k:0,state:'off'});balls.length=pops.length=0;power=aura=0;fsm.state='idle';fsm.stage=0;freeze=0;slots.forEach(s=>{s.on=false;s.pose=s.cand='';s.hist=[];s.combo=null;s.spent=''});blank()}
-function play(m){clear();mode=m;$('intro').hidden=true;$('bar').hidden=false;$('poses').hidden=m!=='mouse';$('fight').textContent='Fight';$('tag').textContent=`Tag: ${FIGHTERS[who].name}`;if(m==='mouse'){mouse.x=W*.5;mouse.y=H*.5}}
-function stop(){run++;stream?.getTracks().forEach(t=>t.stop());stream=null;cam.classList.remove('on');if(recorder)record();clear();mode='intro';t0=now;$('intro').hidden=false;$('bar').hidden=$('poses').hidden=$('book').hidden=true;$('bookBtn').setAttribute('aria-pressed',false);$('note').textContent='Video stays on your device. Contains bright flashes.'}
+function clear(){vents.length=rocks.length=moths.length=embers.length=shards.length=bolts.length=cuts.length=shocks.length=worms.length=log.length=0;strokes={};ult=tit=duo=asm=null;cast.who=primed.who='';tagAt=-9;Object.assign(boss,{on:false,k:0,state:'off'});balls.length=pops.length=queue.length=0;power=aura=0;fsm.state='idle';fsm.stage=0;freeze=0;slots.forEach(s=>{s.on=false;s.pose=s.cand='';s.hist=[];s.combo=null;s.spent=''});blank()}
+function play(m){clear();mode=m;$('intro').hidden=true;$('bar').hidden=false;$('poses').hidden=m!=='mouse';showMoves(mvOn&&(W>700||m==='cam'));$('fight').textContent='Fight';$('tag').textContent=`Tag: ${FIGHTERS[who].name}`;if(m==='mouse'){mouse.x=W*.5;mouse.y=H*.5}}
+function stop(){run++;stream?.getTracks().forEach(t=>t.stop());stream=null;cam.classList.remove('on');if(recorder)record();clear();mode='intro';t0=now;$('intro').hidden=false;$('bar').hidden=$('poses').hidden=$('book').hidden=$('more').hidden=$('moves').hidden=$('hold').hidden=true;paused=false;$('bookBtn').setAttribute('aria-pressed',false);$('note').textContent='Video stays on your device. Contains bright flashes.'}
 
 /* ---------- recording ---------- */
 let recorder=null;
 function record(){
   if(recorder){recorder.stop();return}
   if(!window.MediaRecorder||!rc.captureStream){title('No recorder here');return}
-  const type=['video/mp4;codecs=avc1.42E01E','video/webm;codecs=vp9','video/webm'].find(t=>MediaRecorder.isTypeSupported(t)),parts=[];
-  sizeRec();recorder=new MediaRecorder(rc.captureStream(30),{mimeType:type,videoBitsPerSecond:16e6});recorder.ondataavailable=e=>parts.push(e.data);
+  const type=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t)),parts=[];
+  sizeRec();const film=rc.captureStream(30);if(tape)for(const a of tape.stream.getAudioTracks())film.addTrack(a);recorder=new MediaRecorder(film,{mimeType:type,videoBitsPerSecond:16e6});recorder.ondataavailable=e=>parts.push(e.data);
   recorder.onstop=async()=>{recorder=null;$('rec').textContent='Record';$('rec').setAttribute('aria-pressed',false);const base=type.split(';')[0],b=new Blob(parts,{type:base}),name='kairo.'+base.split('/')[1];
     try{{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9000)}}catch(e){title('Clip not saved')}};
   recorder.start();$('rec').textContent='Stop';$('rec').setAttribute('aria-pressed',true)}
 
 /* ---------- controls ---------- */
-function compile(first){const{out,errs}=parse($('src').value);rules=out;$('err').className=errs.length?'':'ok';$('err').textContent=errs.length?errs.join('\n'):`${out.length} moves ready`;if(!first)try{localStorage.setItem('kairo.book.'+who,$('src').value)}catch(e){}}
+function compile(first){const{out,errs}=parse($('src').value);rules=out;if(typeof LINKS!=='undefined')queueMicrotask(()=>{litAt='';listMoves()});$('err').className=errs.length?'':'ok';$('err').textContent=errs.length?errs.join('\n'):`${out.length} moves ready`;if(!first)try{localStorage.setItem('kairo.book.'+who,$('src').value)}catch(e){}}
 $('src').value=FIGHTERS[who].book;compile(true);
 function choose(k,quiet){who=k;const f=FIGHTERS[k];element=ELN.indexOf(f.el);let b=null;try{b=localStorage.getItem('kairo.book.'+k);localStorage.setItem('kairo.who',k)}catch(e){}$('src').value=b||f.book;compile(true);
   $('about').innerHTML=`<b>${f.role}</b>${f.line}`;for(const e of $('pick').children)e.setAttribute('aria-checked',e.dataset.k===k);if(!quiet){clear();t0=now}}
@@ -671,13 +690,23 @@ $('goCam').addEventListener('click',startCam);
 $('goMouse').addEventListener('click',()=>{audio();play('mouse')});
 $('quit').addEventListener('click',stop);$('rec').addEventListener('click',record);
 $('fight').addEventListener('click',e=>{e.currentTarget.blur();boss.on?dismiss():summon()});$('tag').addEventListener('click',e=>{e.currentTarget.blur();tag(1)});
+const handIcon=p=>{const j=joints(p),pt=q=>`${q.x.toFixed(2)} ${q.y.toFixed(2)}`;return`<svg viewBox="-1 -1.5 2 2.3" aria-hidden="true">${LINKS.slice(1).map(l=>`<path d="M${l.map(i=>pt(j[i])).join('L')}"/>`).join('')}<path d="M${[1,2,3,4].map(i=>pt(j[i])).join('L')}"/><path d="M${[0,1,5,9,13,17,0].map(i=>pt(j[i])).join('L')}"/></svg>`};
+let mvOn=true;try{mvOn=localStorage.getItem('kairo.moves')!=='0'}catch(e){}
+function listMoves(){const nice={charge:'Charge power',element:'Change element'},esc=t=>t.replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);$('moves').innerHTML=rules.map(r=>`<div data-k="${r.keys.join(r.both?'+':'>')}">${r.keys.map(handIcon).join(`<i>${r.both?'+':'then'}</i>`)}<b>${esc(r.o.name||nice[r.fx]||r.fx)}</b></div>`).join('')}
+function showMoves(on){mvOn=on;try{localStorage.setItem('kairo.moves',on?1:0)}catch(e){}$('moves').hidden=!on||mode==='intro';$('mvBtn').setAttribute('aria-pressed',on)}
+let litAt='';function light(){const[a,b]=slots,k=a.on&&b.on&&duo?duo.keys.join('+'):(slots.find(s=>s.on&&s.pose)||{}).pose||'';if(k===litAt)return;litAt=k;for(const d of $('moves').children)d.classList.toggle('on',d.dataset.k===k)}
+const more=on=>{$('more').hidden=!on;$('moreBtn').setAttribute('aria-expanded',on)};
+$('mvBtn').addEventListener('click',()=>showMoves($('moves').hidden));$('moreBtn').addEventListener('click',()=>more($('more').hidden));cv.addEventListener('pointerdown',()=>more(false));
+$('pauseBtn').addEventListener('click',()=>{more(false);pause(true)});$('resume').addEventListener('click',()=>pause(false));
+$('level').addEventListener('click',()=>{const k=Object.keys(LEVELS);setLevel(k[(k.indexOf(level)+1)%3]);if(boss.on)dismiss()});setLevel(level);
+addEventListener('visibilitychange',()=>{if(document.hidden&&mode!=='intro')pause(true)});
 $('qual').addEventListener('click',()=>{const k=Object.keys(QS);setq=k[(k.indexOf(setq)+1)%k.length];if(QS[setq])setQ(QS[setq]);shownFps=0});
 $('snd').addEventListener('click',()=>{sound=!sound;$('snd').setAttribute('aria-pressed',sound)});
-$('bookBtn').addEventListener('click',()=>{const b=$('book');b.hidden=!b.hidden;$('bookBtn').setAttribute('aria-pressed',!b.hidden)});
+$('bookBtn').addEventListener('click',()=>{more(false);const b=$('book');b.hidden=!b.hidden;$('bookBtn').setAttribute('aria-pressed',!b.hidden)});
 $('poses').innerHTML=POSES.map((p,i)=>`<button data-p="${p}">${i+1} ${p}</button>`).join('')+'<button data-two aria-pressed="false">Space: both hands</button>';
 const setPose=p=>{mouse.pose=p;for(const b of $('poses').querySelectorAll('[data-p]'))b.setAttribute('aria-pressed',b.dataset.p===p)},two=()=>{mouse.two=!mouse.two;$('poses').querySelector('[data-two]').setAttribute('aria-pressed',mouse.two)};setPose('fist');
 $('poses').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;b.blur();b.dataset.p?setPose(b.dataset.p):two()});
-addEventListener('keydown',e=>{if(mode!=='intro'&&e.target.id!=='src'&&!e.ctrlKey&&!e.metaKey&&!e.repeat){if(e.code==='KeyQ')tag(-1);if(e.code==='KeyE')tag(1);if(e.code==='KeyB')boss.on?dismiss():summon()}if(mode!=='mouse'||e.target.id==='src'||e.ctrlKey||e.metaKey)return;const p=POSES[+e.key-1];if(p)setPose(p);if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();two()}});
+addEventListener('keydown',e=>{if(mode!=='intro'&&e.target.id!=='src'&&!e.ctrlKey&&!e.metaKey&&!e.repeat){if(e.code==='KeyQ')tag(-1);if(e.code==='KeyE')tag(1);if(e.code==='KeyB')boss.on?dismiss():summon();if(e.code==='KeyM')showMoves($('moves').hidden);if(e.code==='KeyR')record();if(e.code==='KeyP'||e.code==='Escape')$('more').hidden?pause(!paused):more(false)}if(mode!=='mouse'||e.target.id==='src'||e.ctrlKey||e.metaKey)return;const p=POSES[+e.key-1];if(p)setPose(p);if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();two()}});
 cv.addEventListener('pointermove',e=>{mouse.x=e.clientX;mouse.y=e.clientY});cv.addEventListener('pointerdown',e=>{mouse.x=e.clientX;mouse.y=e.clientY});
 addEventListener('resize',()=>{size();alloc()});if(boot()){choose(who,true);requestAnimationFrame(t=>{now=t0=t/1000;frame(t)})}
 window.KAIRO={slots,boss,balls,get team(){return{who,primed:primed.who,asm:!!asm}},get meter(){return out},get ac(){return ac},parse,get rules(){return rules},get log(){return log.map(l=>l.t)},get q(){return q},get stats(){return{left:{orb:orbs[0]+orbs[1],hole:hole.k,embers:embers.length,moths:moths.length,ult:!!ult,wiping:wipe.on},state:fsm.state,stage:fsm.stage,q,fps,camFps,trackFps,crew:Object.keys(crew)}},set look(v){who=v}};
