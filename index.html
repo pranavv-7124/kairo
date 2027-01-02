@@ -232,7 +232,7 @@ function onMove(s,m){
   m={...m,at:now,who:side(s)};s.move=m;moved.push(m);if(moved.length>4)moved.shift();say(`${m.who}.${m.name.replace('-','_')}()  ${Math.round(m.sure*100)}%`);if(film.length)film[film.length-1].move=m;
   if(quiz){quizSaw(m);return}
   if(!show.effects||mode==='intro')return;
-  if(s.ball&&s.ball.state==='held'){if(m.name.startsWith('swipe')){const b=s.ball,p=b.peak;if(p&&p.sp>4.5&&now-p.at<.5)hurl(b,p)}if(m.name!=='push')return}else if(now-(s.threw??-9)<1||now-s.seen>.5)return;     // a swipe with something in the hand throws it
+  if(s.ball&&s.ball.state==='held'){if(m.name.startsWith('swipe')){const b=s.ball,p=b.peak;if(p&&p.sp>4.5&&now-p.at<.5)hurl(b,p)}return}if(balls.length||now-(s.threw??-9)<1.5)return;     // a swipe with something in the hand throws it, and no other move may disturb it
   const r=rules.find(r=>r.keys.length===1&&r.keys[0]===m.name);if(!r)return;
   if(CAST.includes(r.fx))fire(r.fx,s,r.o);else if(s.pose){s.combo=r;s.spent='';s.since=now;if(r.o.name)title(r.o.name,r.fx)}}
 
@@ -249,7 +249,7 @@ function feed(list){gap=lerp(gap,clamp(now-fed,0,1),.3);fed=now;                
   for(const[,s,h]of pairs)if(free.has(s)&&todo.includes(h)){free.delete(s);todo.splice(todo.indexOf(h),1);got.set(s,h)}
   for(const h of todo){const s=[...free].find(s=>!s.on)||[...free][0];if(s){free.delete(s);got.set(s,h);s.p=null}}
   for(const[s,h]of got){
-    const fresh=!s.p||!s.on,py=h.said!==undefined,f=py?h.out:fingers(h);if(fresh){s.mv=new MoveReader;s.st=new Steady;s.way=[];s.far=null}
+    const fresh=!s.p||!s.on,py=h.said!==undefined,f=py?h.out:fingers(h);if(fresh){s.came=now;s.mv=new MoveReader;s.st=new Steady;s.way=[];s.far=null}
     s.key=h.key;s.p=py||mode!=='cam'?h.map(q=>({x:q.x,y:q.y})):s.st.go(now,h,handSize(h));s.f=f;
     const hit=py?h.move:mode!=='intro'&&s.mv.add(now,h,f),d=py?h.far:mode==='cam'?howFar(h):null;s.far=d===null?null:py||s.far===null?d:lerp(s.far,d,.35);
     const c={x:(s.p[0].x+s.p[5].x+s.p[17].x)/3,y:(s.p[0].y+s.p[5].y+s.p[17].y)/3},dt=clamp(now-s.seen,.008,.2);
@@ -277,7 +277,7 @@ function activeRules(){                 // which held effects run this frame
   if(a.on&&b.on&&a.pose&&b.pose&&!a.spent&&!b.spent){const r=rules.find(r=>r.both&&((r.keys[0]===a.pose&&r.keys[1]===b.pose)||(r.keys[1]===a.pose&&r.keys[0]===b.pose)));
     if(r){if(duo!==r){duo=r;say(`link(left, right).${Object.keys(NAMES).find(k=>NAMES[k]===r.fx)||r.fx}()`);if(CAST.includes(r.fx))fire(r.fx,a,r.o);else if(r.o.name)title(r.o.name,r.fx)}if(HOLD.includes(r.fx))out.push([r,a,b]);return out}}
   duo=null;
-  for(const s of slots)if(s.on&&s.pose&&!s.spent){if(s.combo&&now-s.since>(s.combo.fx==='eclipse'?9:1.3))s.combo=null;const r=s.combo||rules.find(r=>!r.both&&r.keys.length===1&&r.keys[0]===s.pose);if(r&&HOLD.includes(r.fx))out.push([r,s,null])}
+  for(const s of slots){if(s.spent&&!wipe.on&&!ult&&now-wipe.at>1.2)s.spent='';if(s.on&&s.pose&&!s.spent){if(s.combo&&now-s.since>(s.combo.fx==='eclipse'?9:1.3))s.combo=null;const r=s.combo||rules.find(r=>!r.both&&r.keys.length===1&&r.keys[0]===s.pose);if(r&&HOLD.includes(r.fx))out.push([r,s,null])}}
   return out}
 let duo=null;
 
@@ -452,7 +452,7 @@ const airborne=()=>balls.some(b=>b.state==='fly'||b.state==='loose'),calm1=s=>pa
 function ball(kind,s,o={},two=null){const at=inPalm(s,0),b={kind,s,two,x:at.x,y:at.y,vx:0,vy:0,r:0,k:0,full:0,size:o.size||1,o,state:'held',born:now,at:now,peak:null,tail:[]};balls.push(b);s.ball=b;if(two)two.ball=b;return b}
 function forget(b){for(const s of slots)if(s.ball===b)s.ball=null}
 function putAway(b){forget(b);b.state='fade'}
-function hurl(b,v){const sp=hyp(v.x,v.y)||1,far=clamp(sp*.8,H*.8,H*1.7),from=b.s;for(const s of slots)if(s.ball===b){s.again=now+.9;s.threw=now}forget(b);b.state='fly';b.r=Math.max(b.r,hs(from)*.4);b.from=from;b.at=now;b.vx=v.x/sp*far;b.vy=v.y/sp*far;b.s=b.two=null;
+function hurl(b,v){const sp=hyp(v.x,v.y)||1,far=clamp(sp*.8,H*1.1,H*1.8),from=b.s;for(const s of slots)if(s.ball===b){s.again=now+.9;s.threw=now}forget(b);b.state='fly';b.away=false;b.r=Math.max(b.r,hs(from)*.4);b.from=from;b.at=now;b.vx=v.x/sp*far;b.vy=v.y/sp*far;b.s=b.two=null;
   say(`${b.kind}.throw(${Math.round(Math.atan2(-v.y,v.x)*57.3)}\u00b0)`,1);shake=Math.max(shake,.25);noise(.4,500,2600,.5,{q:.8,a:.02});tone(b.kind==='hole'?60:140,b.kind==='hole'?38:70,.5,.4);go('attacking')}
 function land(b){const{x,y}=b,z=b.r/H*9;b.state='gone';say(`${b.kind}.hit()`,1);shake=Math.max(shake,.7);
   if(b.kind==='water'){for(let i=0;i<46;i++){const a=rnd(TAU),v=H*rnd(1.1,.2);drop(x,y,Math.cos(a)*v-b.vx*.15,Math.sin(a)*v-H*.3,H*rnd(.016,.005))}noise(.9,1400,300,.7,{type:'lowpass',echo:.8});shocks.push({x,y,t:0,k:.45,v:1.3});return}
@@ -461,7 +461,7 @@ function land(b){const{x,y}=b,z=b.r/H*9;b.state='gone';say(`${b.kind}.hit()`,1);
 function flick(b,s){                                   // did this hand just throw? direction comes from the fastest moment
   const v=pace(s,.085),p=b.peak,w=s.way;if(!w||w.length<3)return null;
   if(!p||now-p.at>Math.max(.3,gap*3)||v.sp>=p.sp)b.peak={...v,at:now,s};const k=b.peak;if(k.s!==s||now-b.at<.25)return null;
-  const old=w.find(q=>w[w.length-1].t-q.t<Math.max(.35,gap*2.5))||w[0],end=w[w.length-1],went=dist(old,end)/hs(s),quiet=now-s.seen>Math.max(.11,gap*1.8),edge=s.c.x<W*.06||s.c.x>W*.94||s.c.y<H*.06||s.c.y>H*.94;
+  const old=w.find(q=>w[w.length-1].t-q.t<.5+gap*2)||w[0],end=w[w.length-1],went=dist(old,end)/hs(s),quiet=now-s.seen>Math.max(.11,gap*1.8),edge=s.c.x<W*.06||s.c.x>W*.94||s.c.y<H*.06||s.c.y>H*.94;
   return k.sp>THROW&&went>1&&(v.sp<k.sp*.62||quiet||edge)?k:null}
 function juggle(dt){
   for(let i=balls.length;i--;){const b=balls[i],hz=b.s?hs(b.s):0;const shut=b.state==='held'&&b.s&&!b.two&&b.s.pose==='fist';b.k=lerp(b.k,b.state==='fade'||b.state==='gone'||shut?0:1,1-Math.exp(-dt*(b.state==='fade'?6:b.state==='gone'?30:9)));
@@ -471,7 +471,7 @@ function juggle(dt){
       if(b.two){const t=b.two;if(!s.on||!t.on||s.pose==='fist'||t.pose==='fist'||dist(s.c,t.c)>7*hs(s)){const keep=!s.on?t:!t.on?s:s.pose==='fist'&&t.pose!=='fist'?s:t.pose==='fist'&&s.pose!=='fist'?t:dist(s.c,b)<dist(t.c,b)?s:t;(keep===s?t:s).ball=null;b.s=s=keep;b.two=null;b.peak=null}}
       if(!s.on){const v=b.peak&&now-b.peak.at<.6&&b.peak.sp>THROW*.85?b.peak:null;if(v)hurl(b,v);else{forget(b);b.s=null;b.state='loose';b.at=now}continue}
       const v=flick(b,s)||(b.two&&flick(b,b.two));if(v){hurl(b,v);continue}
-      const other=s.pose&&!['open','fist','pinch'].includes(s.pose)&&now-s.since>.35;if(other&&!b.two){putAway(b);continue}
+      const v0=pace(s),other=s.pose&&!['open','fist','pinch'].includes(s.pose)&&s.cand===s.pose&&now-s.since>.9&&v0.sp<2;if(other&&!b.two){putAway(b);continue}
       let want,at;if(b.kind==='water'){b.full=clamp(b.full+dt*.7,0,1);s.tide=b.full;s.tideAt=now;want=hz*(.35+b.full*.25);at=inPalm(s,want)}
       else if(b.two){const p=inPalm(s,0),q=inPalm(b.two,0);at={x:(p.x+q.x)/2,y:(p.y+q.y)/2};want=clamp(dist(p,q)*.135*b.size,H*.03,H*.17)}
       else{want=hz*(b.kind==='hole'?.5:Math.min(.44*b.size,.66));at=inPalm(s,want)}if(shut)want*=.15;
@@ -479,7 +479,10 @@ function juggle(dt){
     }else{
       if(b.state==='loose'){b.y+=Math.sin(now*3)*H*.01*dt;if(now-b.at>1.3){b.state='fade';continue}}
       else{b.x+=b.vx*dt;b.y+=b.vy*dt;b.r=Math.min(b.r*(1+dt*.35),H*.2);b.tail.push({x:b.x,y:b.y,t:now});if(b.x<b.r*.3||b.x>W-b.r*.3||b.y<b.r*.3||b.y>H-b.r*.3){b.x=clamp(b.x,4,W-4);b.y=clamp(b.y,4,H-4);land(b);continue}}
-      const c=slots.find(s=>s.on&&!s.ball&&s.pose==='open'&&(s!==b.from||now-b.at>(b.state==='loose'?0:.6))&&dist(s.c,b)<b.r+hs(s)*.75);
+      if(b.state==='loose'){const s=slots.find(s=>s.on&&!s.ball&&s.came>b.at-.1&&dist(s.c,b)>hs(s)*1.5);      // the hand was too fast to see and turned up further on: that was a throw
+        if(s){const t=now-b.at+.45;b.s=s;s.ball=b;hurl(b,{x:(s.c.x-b.x)/t,y:(s.c.y-b.y)/t});continue}}
+      if(b.from&&dist(b.from.c,b)>b.r+hs(b.from)*1.8)b.away=true;      // the throwing hand can only catch it again once it has really left
+      const c=slots.find(s=>s.on&&!s.ball&&s.pose==='open'&&(s!==b.from||b.state==='loose'||(b.away&&now-b.at>.6))&&dist(s.c,b)<b.r+hs(s)*.75);
       if(c){b.state='held';b.s=c;c.ball=b;b.at=now;b.caught=true;b.peak=null;b.vx=b.vy=0;say(`${side(c)}.catch()`,1);tone(320,640,.16,.25,{echo:.6});shocks.push({x:b.x,y:b.y,t:0,k:.25,v:1})}}
     // what each thing does to the air around it
     const moving=b.state==='fly';if(shut)continue;darkT=Math.max(darkT,b.kind==='hole'?.5:b.kind==='sun'?.35:0);
