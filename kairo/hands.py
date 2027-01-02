@@ -23,6 +23,25 @@ class Hand:
     points: np.ndarray  # 21 x 2, pixels in the frame
     score: float
     right: float  # 1 means a right hand, 0 a left one
+    key: int = 0  # stays the same while this hand is followed
+
+
+@dataclass
+class Track:
+    box: tuple
+    key: int
+    lost: int = 0
+    push: np.ndarray | None = None  # how the box moved last frame
+
+
+def brighten(frame: np.ndarray) -> np.ndarray:
+    """Lift a dark picture so that the networks see a hand. Bright pictures pass untouched."""
+    level = float(frame[::8, ::8].mean())
+    if level > 70:
+        return frame
+    power = np.clip(np.log(95 / 255) / np.log(max(level, 4) / 255), 0.35, 1)
+    curve = (255 * (np.arange(256) / 255) ** power).astype(np.uint8)
+    return cv2.LUT(frame, curve)
 
 
 def anchors() -> np.ndarray:
@@ -50,16 +69,21 @@ def box_from(points: np.ndarray, base: np.ndarray, middle: np.ndarray, grow: flo
 
 
 class HandTracker:
-    def __init__(self, most: int = 2, find_above: float = 0.5, keep_above: float = 0.6):
+    GRACE = 8  # frames to keep looking where a hand was last seen
+
+    def __init__(self, most: int = 2, find_above: float = 0.5, trust: float = 0.6, keep_above: float = 0.35):
         self.palm = cv2.dnn.readNetFromTFLite(str(MODELS / "palm_detection_full.tflite"))
         self.hand = cv2.dnn.readNetFromTFLite(str(MODELS / "hand_landmark_full.tflite"))
         self.anchors = anchors()
-        self.most, self.find_above, self.keep_above = most, find_above, keep_above
-        self.boxes: list = []
-        self.since_scan = 99
+        self.most, self.find_above = most, find_above
+        self.trust, self.keep_above = trust, keep_above  # a new hand must convince, a known one only must not vanish
+        self.next_key = 1
+        self.reset()
 
     def reset(self) -> None:
-        self.boxes, self.since_scan = [], 99
+        self.tracks: list[Track] = []
+        self.known: set[int] = set()
+        self.since_scan = 99
 
     def find_palms(self, frame: np.ndarray) -> list:
         h, w = frame.shape[:2]
@@ -94,7 +118,7 @@ class HandTracker:
             found.append((corners.mean(0) + up * side * 0.5, side * 2.6, angle))
         return found
 
-    def read_joints(self, frame: np.ndarray, box) -> Hand | None:
+    def read_joints(self, frame: np.ndarray, box, least: float) -> Hand | None:
         centre, size, angle = box
         half = size / 2
         right = np.array([np.cos(angle), np.sin(angle)]) * half
@@ -105,28 +129,70 @@ class HandTracker:
         self.hand.setInput(cv2.dnn.blobFromImage(crop, 1 / 255, swapRB=True))
         joints, score, side = self.hand.forward(["Identity", "Identity_1", "Identity_2"])
         joints, score, side = joints.reshape(21, 3), float(score[0, 0]), float(side[0, 0])
-        if score < self.keep_above:
+        if score < least:
             return None
         back = cv2.getAffineTransform(flat, corners)
         points = joints[:, :2] @ back[:, :2].T + back[:, 2]
         return Hand(points.astype(np.float32), score, side)
 
+    def welcome(self, box) -> None:
+        """Decide whether a palm is a hand already followed, one that slipped away, or a new one."""
+        def gap(t):
+            return np.hypot(*(box[0] - t.box[0])) / max(t.box[1], box[1])
+
+        if any(t.lost <= 0 and gap(t) < 0.35 for t in self.tracks):
+            return
+        # a fast hand can jump far between two frames of a slow camera: it is still the same hand
+        slipped = sorted((t for t in self.tracks if t.lost > 0 and gap(t) < 2.5), key=gap)
+        if slipped:
+            slipped[0].box, slipped[0].lost = box, -1
+        else:
+            self.tracks.append(Track(box, self.next_key, lost=-1))
+            self.next_key += 1
+
+    def look_again(self, frame: np.ndarray, track: Track) -> Hand | None:
+        """A known hand slipped away: try a wider crop, then where it was heading, then turned."""
+        centre, size, angle = track.box
+        push = track.push if track.push is not None else np.zeros(2, np.float32)
+        tries = [(centre, size * 1.3, angle), (centre + push, size * 1.15, angle), (centre, size * 1.1, angle + 0.6), (centre, size * 1.1, angle - 0.6)]
+        # one extra look per frame keeps the cost flat, and every idea gets its turn
+        return self.read_joints(frame, tries[track.lost % len(tries)], self.trust)
+
     def __call__(self, frame: np.ndarray) -> list[Hand]:
+        frame = brighten(frame)
         self.since_scan += 1
-        if len(self.boxes) < self.most and (not self.boxes or self.since_scan > 12):
+        seen = sum(t.lost == 0 for t in self.tracks)
+        missing = any(t.lost > 0 for t in self.tracks)
+        if seen < self.most and self.since_scan > (1 if not seen else 3 if missing else 12):
             self.since_scan = 0
             for box in self.find_palms(frame):
-                if all(np.hypot(*(box[0] - b[0])) > 0.35 * b[1] for b in self.boxes):
-                    self.boxes.append(box)
-        hands, boxes = [], []
-        for box in self.boxes[: self.most]:
-            hand = self.read_joints(frame, box)
-            if hand is None:
-                continue
-            middle = hand.points[9]
-            if any(np.hypot(*(middle - h.points[9])) < 0.2 * box[1] for h in hands):
+                self.welcome(box)
+        hands, kept = [], []
+        for track in sorted(self.tracks, key=lambda t: t.lost):
+            if len(hands) == self.most:
+                break
+            hand = None
+            if track.lost <= 0:
+                hand = self.read_joints(frame, track.box, self.trust if track.lost < 0 else self.keep_above)
+            if hand is None and track.lost >= 0:
+                hand = self.look_again(frame, track)
+            for _ in range(2 if track.lost and hand is not None else 0):
+                # a first crop is rough: settle now, or the hand seems to grow for five frames
+                box = box_from(hand.points[STEADY], hand.points[0], hand.points[9], 2.0, 0.1)
+                hand = self.read_joints(frame, box, self.keep_above) or hand
+            if hand is not None and any(np.hypot(*(hand.points[9] - h.points[9])) < 0.2 * track.box[1] for h in hands):
                 continue  # two boxes slid onto the same hand
+            if hand is None:
+                track.lost = max(track.lost, 0) + 1
+                if track.lost <= self.GRACE and track.key in self.known:
+                    kept.append(track)
+                continue
+            box = box_from(hand.points[STEADY], hand.points[0], hand.points[9], 2.0, 0.1)
+            track.push = box[0] - track.box[0] if track.lost == 0 else None
+            track.box, track.lost, hand.key = box, 0, track.key
+            self.known.add(track.key)
             hands.append(hand)
-            boxes.append(box_from(hand.points[STEADY], hand.points[0], middle, 2.0, 0.1))
-        self.boxes = boxes
+            kept.append(track)
+        self.tracks = kept
+        self.known &= {t.key for t in kept}
         return hands
