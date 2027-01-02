@@ -1,16 +1,64 @@
 <div align="center">
 
-# Kairo
+# KAIRO
 
-**See what the computer sees when it looks at your hands. Then make it answer.**
+### Hold out an open hand. This time, something happens.
 
-A computer vision project in Python and OpenCV, with a live view that peels the picture apart layer by layer.
+Real-time hand understanding with **Python and OpenCV**. One ordinary webcam, no gloves, no sensors.
 
-![Kairo reading a hand, joint by joint](docs/shots/start.webp)
+![A sun held in an open palm, then thrown across the room with a flick](docs/media/throw.webp)
+
+![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![OpenCV](https://img.shields.io/badge/OpenCV-4-5C3EE8?style=for-the-badge&logo=opencv&logoColor=white)
+![NumPy](https://img.shields.io/badge/NumPy-013243?style=for-the-badge&logo=numpy&logoColor=white)
+![JAX](https://img.shields.io/badge/Trained_with-JAX-ff5a2a?style=for-the-badge)
+![WebGL 2](https://img.shields.io/badge/WebGL-2-990000?style=for-the-badge&logo=webgl&logoColor=white)
+
+**[▶ Watch the 26-second demo, with sound](docs/media/kairo-demo.mp4)**
+
+**21** joints on each hand &nbsp;·&nbsp; **7** poses &nbsp;·&nbsp; **11** moving gestures &nbsp;·&nbsp; **and it learns yours**
+
+[Powers](#every-gesture-does-something-different) · [What it sees](#one-hand-six-ways-of-seeing-it) · [Movement](#it-understands-movement) · [Results](#steadier-and-harder-to-lose) · [How it works](#how-it-fits-together) · [Run it](#run-it)
 
 </div>
 
+---
+
+The powers are fictional. The computer vision is real. Every moving clip on this page is a screen recording of Kairo running live on an ordinary webcam.
+
+## Every gesture does something different
+
+<table>
+<tr>
+<td width="50%"><img src="docs/media/fire.webp" alt="Two closed fists with fire rising around them" width="100%"><br><b>Two fists.</b> The furnace opens.</td>
+<td width="50%"><img src="docs/media/ice.webp" alt="An open hand with ice spreading over the picture" width="100%"><br><b>Open hand.</b> Ice creeps over the glass and grows from the fingertips.</td>
+</tr>
+<tr>
+<td><img src="docs/media/water.webp" alt="A globe of water resting in an open palm" width="100%"><br><b>Open hand, water.</b> A globe fills the palm.</td>
+<td><img src="docs/media/wave.webp" alt="A wave rising across the picture" width="100%"><br><b>Index and little finger.</b> The tide comes in.</td>
+</tr>
+<tr>
+<td><img src="docs/media/two-hands.webp" alt="Two pinching hands with a burning sphere between them" width="100%"><br><b>Two hands, pinching.</b> Something forms between them.</td>
+<td><img src="docs/media/throw-right.webp" alt="A sun leaving an open hand to the right" width="100%"><br><b>A flick.</b> The sun goes where the hand was going.</td>
+</tr>
+</table>
+
+## Hold it, throw it, catch it
+
+A sun, a water globe or a black hole is a thing of its own. It rests in the open palm and stays there while the hand moves, even when a blurred frame hides the pose for a moment. Flick the hand and it flies the way the hand was going at its fastest. Put the other open hand in its way to catch it.
+
+The picture on screen is always newer than the last hand reading, so Kairo measures that delay and places the object where the hand should be by now. In a simulation at 20 readings a second, that cut the gap between palm and object by about 80% in slow movement and by half in quick movement.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/media/impact.webp" alt="A black and white impact frame with lightning" width="100%"></td>
+<td width="50%"><img src="docs/media/between.webp" alt="Two open hands facing each other among sparks and fire" width="100%"></td>
+</tr>
+</table>
+
 ## One hand, six ways of seeing it
+
+![A fist with its joints, finger angles and outline drawn on it](docs/media/sees.webp)
 
 | Layer | What it shows | How |
 |---|---|---|
@@ -48,12 +96,6 @@ A hand that is only passing by is not giving an order. Across 80 clips of hands 
 ![The self-test with a score for every move, done here with a model hand](docs/shots/test.webp)
 
 Swipes, waves, pushes and grabs have not yet been measured on recordings of real people. That is the next step.
-
-## Hold it, throw it, catch it
-
-A sun, a water globe or a black hole is a thing of its own. It rests in the open palm and stays there while the hand moves, even when a blurred frame hides the pose for a moment. Flick the hand and it flies the way the hand was going at its fastest. Put the other open hand in its way to catch it.
-
-The picture on screen is always newer than the last hand reading, so Kairo measures that delay and places the object where the hand should be by now. In a simulation at 20 readings a second, that cut the gap between palm and object by about 80% in slow movement and by half in quick movement.
 
 ## Look again, slowly
 
