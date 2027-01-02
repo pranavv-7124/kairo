@@ -39,7 +39,7 @@ def draw(frame: np.ndarray, seen: dict) -> np.ndarray:
             cv2.circle(frame, tuple(map(int, p)), 4, PAPER, -1, cv2.LINE_AA)
         at = (int(points[:, 0].min()), max(int(points[:, 1].min()) - 34, 26))
         label(frame, f"{hand['gesture'] or 'not sure'} {hand['sure']:.0%}", at, size=0.9)
-        label(frame, ", ".join(hand["why"]), (at[0], at[1] + 22), size=0.5)
+        label(frame, f"{', '.join(hand['why'])}, {hand['far']} cm", (at[0], at[1] + 22), size=0.5)
     return frame
 
 
@@ -48,13 +48,19 @@ def run(source=0) -> None:
     if not camera.isOpened():
         raise SystemExit("No camera found. Close other apps that use it, then try again.")
     eyes, rate, before = Pipeline(), 0.0, time.perf_counter()
+    last, last_at = "", -9.0
     while True:
         ok, frame = camera.read()
         if not ok:
             break
         frame = cv2.flip(frame, 1)
-        picture = draw(frame, eyes(frame))
+        seen = eyes(frame)
+        picture = draw(frame, seen)
         now = time.perf_counter()
+        for move in seen["moves"]:
+            last, last_at = f"{move['name'].replace('-', ' ')} {move['sure']:.0%}", now
+        if now - last_at < 1.2:
+            label(picture, last, (14, 74), HOT, 1.2)
         rate, before = 0.9 * rate + 0.1 / max(now - before, 1e-3), now
         label(picture, f"{rate:.0f} fps", (14, 30))
         cv2.imshow("Kairo", picture)

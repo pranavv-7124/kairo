@@ -48,6 +48,7 @@ def command(eyes: Pipeline, ask: dict) -> dict:
 async def talk(socket, eyes: Pipeline):
     await socket.send(json.dumps({"hello": "kairo", "opencv": cv2.__version__, **command(eyes, {})}))
     eyes.tracker.reset()
+    eyes.followed.clear()
     try:
         async for message in socket:
             if isinstance(message, str):

@@ -8,19 +8,31 @@ from pathlib import Path
 
 import numpy as np
 
+from .distance import distance
+from .fingers import hand_size
 from .gestures import GestureMemory, by_rules, features, straight, bends
 from .hands import HandTracker
 from .motion import MotionReader
+from .moves import MoveNet, MoveReader
 from .shape import ShapeReader
+from .steady import Steady
 
 DATA = Path(__file__).resolve().parent.parent / "data" / "gestures.npz"
 TAKE = 45  # examples in one recording
+
+
+class Followed:
+    """What is remembered about one hand from frame to frame."""
+
+    def __init__(self, net: MoveNet):
+        self.steady, self.moves, self.far, self.seen = Steady(), MoveReader(net), None, 0.0
 
 
 class Pipeline:
     def __init__(self, memory: Path = DATA):
         self.tracker, self.shape, self.motion = HandTracker(), ShapeReader(), MotionReader()
         self.memory = GestureMemory(memory)
+        self.net, self.followed = MoveNet(), {}
         self.layers = {"shape", "motion"}
         self.teaching: tuple[str, list] | None = None
         self.compare = deque(maxlen=300)
@@ -32,25 +44,40 @@ class Pipeline:
             self.teaching = (name, [])
         return name
 
-    def __call__(self, frame: np.ndarray) -> dict:
+    def __call__(self, frame: np.ndarray, now: float | None = None) -> dict:
+        now = time.perf_counter() if now is None else now
         h, w = frame.shape[:2]
         scale = np.array([w, h], np.float32)
-        ms, seen = {}, []
+        ms, seen, moved = {}, [], []
         self.frames += 1
 
         start = time.perf_counter()
         hands = self.tracker(frame)
         ms["network"] = (time.perf_counter() - start) * 1000
 
-        classic = 0.0
+        classic = moving = 0.0
+        self.followed = {k: f for k, f in self.followed.items() if now - f.seen < 1}
         for hand in hands:
-            sample = features(hand.points, hand.right > 0.5)
-            rule, learned = by_rules(hand.points), self.memory.decide(sample)
-            said = learned if learned.name and learned.sure > 0.55 else rule
+            start = time.perf_counter()
+            mine = self.followed.setdefault(hand.key, Followed(self.net))
+            mine.seen = now
+            size = float(hand_size(hand.points[None])[0])
             out = straight(hand.points)
+            move = mine.moves.add(now, hand.points, np.array(out, np.float32))  # the raw joints: nothing smoothed away
+            if move:
+                moved.append({"key": hand.key, "name": move.name, "sure": round(move.sure, 2), "at": (hand.points[9] / scale).round(4).tolist()})
+            far = distance(hand.points, w)
+            mine.far = far if mine.far is None else mine.far + 0.35 * (far - mine.far)
+            hand.points = mine.steady(now, hand.points, size)
+            moving += (time.perf_counter() - start) * 1000
+            sample = features(hand.points, hand.right > 0.5)
+            rule, learned = by_rules(hand.points, out), self.memory.decide(sample)
+            said = learned if learned.name and learned.sure > 0.55 else rule
             item = {
                 "points": (hand.points / scale).round(4).tolist(),
                 "score": round(hand.score, 2),
+                "key": hand.key,
+                "far": round(mine.far),
                 "side": "right" if hand.right > 0.5 else "left",
                 "gesture": said.name,
                 "sure": round(said.sure, 2),
@@ -88,7 +115,8 @@ class Pipeline:
             arrows = [[round(v, 4) for v in a] for a in self.motion(frame)]
             ms["motion"] = (time.perf_counter() - start) * 1000
 
-        reply = {"hands": seen, "motion": arrows, "ms": {k: round(v, 1) for k, v in ms.items()}}
+        ms["moves"] = moving
+        reply = {"hands": seen, "moves": moved, "motion": arrows, "ms": {k: round(v, 1) for k, v in ms.items()}}
         if len(self.compare) >= 30:
             reply["agree"] = round(sum(self.compare) / len(self.compare), 2)
         if self.teaching:
