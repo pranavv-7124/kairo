@@ -2,74 +2,73 @@
 
 # Kairo
 
-**Your hands write the code. The code casts the move.**
+**See what the computer sees when it looks at your hands. Then make it answer.**
 
-An original anime-intensity fighting game played with bare hands in front of a webcam.
+A computer vision project in Python and OpenCV, with a live view that peels the picture apart layer by layer.
 
-![A team combo lands on the Tollkeeper](docs/shots/combo.webp)
+![Kairo reading a hand, joint by joint](docs/shots/start.webp)
 
 </div>
 
-## Three fighters, three stages each
+## One hand, five ways of seeing it
 
-| Vulka, the forge giant | Yura, the moth duelist |
-|---|---|
-| ![Vulka transformed](docs/shots/vulka.webp) | ![Yura transformed](docs/shots/yura.webp) |
+| Layer | What it shows | How |
+|---|---|---|
+| **Shape** | The outline, the hull and the gaps between fingers | Colour model learned live, contours, convexity defects |
+| **Motion** | Which way everything is moving | Dense optical flow (Farneback) |
+| **Joints** | 21 points and the angle at each finger | Two neural networks run by OpenCV's `dnn` module |
+| **Reasons** | The gesture, how sure it is, and why | Readable rules, or the examples it was taught |
+| **Effects** | Fire, ice, water and vines that follow the hand | Fluid simulation in WebGL 2 |
 
-| Oriel, the star reader: The Ringed Night | Yura: Hollow Moon |
-|---|---|
-| ![A ringed planet over a dark sea](docs/shots/ringed-night.webp) | ![A pale moon over a dark sea](docs/shots/hollow-moon.webp) |
+Each layer can be switched on and off while it runs.
 
-Every fighter has their own energy, sound, move set, transformations and ultimate.
+![The joints layer with finger angles and the decision panel](docs/shots/layers.webp)
 
-## Fight the Tollkeeper
+## Teach it your own gesture
 
-![The Tollkeeper, a cracked iron bell with chained arms](docs/shots/boss.webp)
+Name a gesture, hold it up, and Kairo records 45 examples in a few seconds. It recognises the gesture straight away, and can say "not sure" when nothing matches. New gestures can be tied to any effect.
 
-Parry its fire by touching it, tag between heroes with a swipe, and chain two heroes for one of six team combos. Hold both fists at full power and all three strike together.
+**Test me** checks it honestly: one whole recording is hidden, and the others have to recognise it. Frames from a single recording look almost alike, so splitting by frame would flatter the score.
 
-Three levels, parry streaks that heal and hit harder, and a best time to beat on each level.
+## Classic vision against a neural network
 
-## Elements that behave, not just glow
+The same hand is read twice, side by side: once by colour and outline, once by joints. Kairo shows how often they agree and what each costs in milliseconds.
 
-| Ice stops things | Water moves things |
-|---|---|
-| ![The Tollkeeper frozen solid while frost covers the screen](docs/shots/ice.webp) | ![A wave breaking over the Tollkeeper](docs/shots/water.webp) |
+Fixed skin-colour ranges fail on many skin tones and lamps. Kairo learns the colours of the palm **and** the colours around the hand, then keeps the pixels that fit the first better than the second. On a test clip where skin and background were nearly the same shade, agreement with the joints rose from 30% to 69%.
 
-| Life holds and heals | Mix them |
-|---|---|
-| ![Thorned roots binding the Tollkeeper](docs/shots/life.webp) | ![A frozen Tollkeeper shattering into steam](docs/shots/shattered.webp) |
-
-Every hero can use them. Soak the boss and it freezes faster. Blast it while frozen and it shatters. Bind it with roots and Vulka can set them alight.
-
-## Poses are code
-
-Each finger pose is a token in a small language. It compiles live on screen and can be edited while playing.
+## How it fits together
 
 ```
-fist > open: burst "Caldera" size=1.25
-fist > peace > open: sunder "Sundered Sky"
-pinch + pinch: rift "Torn Horizon"
+webcam ─► browser ─► small frames ─► Python and OpenCV
+             ▲                         hands.py     find palms, place joints, follow them
+             │                         shape.py     colour, outline, fingers
+             │                         motion.py    optical flow
+             └──── what it saw ◄────── gestures.py  decide, learn, test itself
 ```
 
-## Under the hood
+The webcam picture never waits for the analysis, so the video stays smooth. Everything runs on one computer, and the server only accepts connections from it.
 
-- **Tracking** runs in two Web Workers (MediaPipe Hands and Selfie Segmentation), so it never blocks the video.
-- **Fire** is a real-time fluid simulation on the GPU, fed by the outline of the player's body.
-- **Water, ice and plants** share one material pass: water refracts the live webcam, ice is faceted, vines are lit from their own shape.
-- **Fight view** slides the webcam so the player stays on the left, following their position, and the boss gets the right side.
-- **Picture** is HDR with bloom, gravitational lensing, shockwave refraction and impact frames, written in GLSL for WebGL 2.
-- **Webcam** is shown natively with the effects layered on top, and effect quality adapts to the machine.
-- **Sound** is synthesised live with Web Audio. There are no audio files.
-- **Privacy:** video never leaves the device.
-- **Recovery:** the fight pauses when the tab is hidden, and the picture comes back after a graphics reset or a webcam unplug.
+![A water ribbon following the hand](docs/shots/water.webp)
 
-Plain JavaScript, GLSL and one HTML file. No framework and no build step.
+## Run it
 
-## Play
+On Windows, double-click `start.bat`. Anywhere else, with Python 3.10 or newer:
 
-Open `index.html` in Chrome, allow the camera, and hold a fist. No camera? Choose **Try with mouse**.
+```
+pip install -r requirements.txt
+python -m kairo            # live view in the browser
+python -m kairo --window   # the same eyes in a plain OpenCV window
+python -m pytest           # tests
+```
 
-Press `P` to pause, `M` for the move list and `R` to record a clip with sound.
+`index.html` also opens by itself and reads hands in the browser, without Shape, Motion and teaching.
 
-Contains bright flashes. Reduced-motion settings turn them off.
+## Known limits
+
+- OpenCV 5 does not yet return every output of these two networks, so Kairo uses OpenCV 4.
+- Touching or blurred fingers fool the outline reader. The joints usually survive.
+- Accuracy has been checked on short clips, not yet on many people or lighting conditions.
+
+The two networks come from Google's MediaPipe under the Apache License 2.0. See [models/NOTICE.md](models/NOTICE.md). The earlier game version lives on under the tag `game-v1`.
+
+Some effects flash brightly. Reduced-motion settings turn the flashes off.
