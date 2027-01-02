@@ -205,3 +205,24 @@ def test_page_carries_the_same_weights_as_python():
         for k in ("w1", "w5"):
             assert base64.b64decode(brain[k]["d"]) == w[k].tobytes()
     assert all(n in page for n in NAMES)
+
+
+def test_a_trembling_hand_draws_no_circles():
+    assert perform(lambda u: (300 + 6 * np.sin(60 * u), 300 + 5 * np.cos(54 * u)), 2, 25) == []
+
+
+def test_a_hand_cut_off_by_the_edge_makes_no_move():
+    reader = MoveReader(MoveNet())
+    push = np.eye(len(NAMES), dtype=np.float32)[NAMES.index("push")]
+    reader.cut = 1.0
+    assert reader.decide(1.2, push) is None
+    assert reader.decide(2.0, push).name == "push"
+
+
+def test_closing_three_fingers_to_point_is_not_a_grab():
+    grab = np.eye(len(NAMES), dtype=np.float32)[NAMES.index("grab")]
+    reader = MoveReader(MoveNet())
+    reader.out = np.array([0.95, 0.02, 0.02, 0.02])
+    assert reader.decide(1.0, grab) is None
+    reader.out = np.array([0.05, 0.02, 0.02, 0.02])
+    assert reader.decide(1.1, grab).name == "grab"

@@ -18,6 +18,7 @@ WEIGHTS = Path(__file__).resolve().parent.parent / "models" / "moves.npz"
 STEPS, SPAN = 32, 1.6
 NAMES = ["none", "swipe-left", "swipe-right", "swipe-up", "swipe-down", "clockwise", "anticlockwise",
          "wave", "push", "pull", "grab", "release"]
+LEAVING = {4, 8, 9, 10, 11}  # what a hand seems to do when the picture's edge cuts it off
 OPPOSITE = {1: 2, 2: 1, 3: 4, 4: 3, 5: 6, 6: 5, 8: 9, 9: 8, 10: 11, 11: 10}
 
 
@@ -48,6 +49,12 @@ def table(times: np.ndarray, raw: np.ndarray, now: float) -> np.ndarray:
     out[:, 10] = 1
     out[~here] = 0
     return np.clip(out, -8, 8)
+
+
+def fingertip_span(seen: np.ndarray) -> float:
+    """How far the index fingertip travelled across in the last 0.9 seconds, in hand lengths."""
+    late = seen[-18:][seen[-18:, 10] > 0]
+    return float(np.ptp(late[:, 0:2] + late[:, 2:4], axis=0).max()) if len(late) else 0.0
 
 
 class MoveNet:
@@ -91,14 +98,15 @@ class MoveReader:
         self.reset()
 
     def reset(self) -> None:
-        self.born = None
+        self.born, self.cut, self.out = None, -9.0, None
         self.times.clear()
         self.raw.clear()
         self.held, self.last, self.last_at, self.streak, self.asked = 0, 0, -9.0, (0, 0), -9.0
 
-    def add(self, now: float, points: np.ndarray, out: np.ndarray) -> Move | None:
+    def add(self, now: float, points: np.ndarray, out: np.ndarray, inside: bool = True) -> Move | None:
         if self.times and now - self.times[-1] > 0.5:
             self.reset()
+        self.cut, self.out = self.cut if inside else now, out[1:]
         self.born = now if self.born is None else self.born
         if now - self.born < self.SETTLE:
             return None
@@ -107,15 +115,24 @@ class MoveReader:
         if now - self.asked < 0.03 or now - self.times[0] < 0.25:
             return None
         self.asked = now
-        return self.decide(now, self.net(table(np.array(self.times), np.array(self.raw), now)[None])[0])
+        seen = table(np.array(self.times), np.array(self.raw), now)
+        return self.decide(now, self.net(seen[None])[0], fingertip_span(seen))
 
-    def decide(self, now: float, chance: np.ndarray) -> Move | None:
+    def decide(self, now: float, chance: np.ndarray, span: float = 9.0) -> Move | None:
         if self.held and chance[self.held] < self.LOW:
             self.held = 0
         best = int(chance.argmax())
         self.streak = (best, self.streak[1] + 1 if best == self.streak[0] else 1)
         if not best or best == self.held or chance[best] < self.SURE or (self.streak[1] < 2 and chance[best] < 0.93):
             return None
+        if now - self.cut < 0.5 and best in LEAVING:
+            return None
+        if NAMES[best] == "grab" and self.out is not None and self.out.max() > 0.85:
+            return None  # some fingers closed, but one still points: a pose, not a grab
+        if NAMES[best] == "release" and self.out is not None and self.out.min() < 0.15:
+            return None
+        if best in (5, 6) and span < 0.4:
+            return None  # a trembling hand, not a circle
         wait = 0.8 if best < 10 and OPPOSITE.get(best) == self.last else 0.25  # the hand coming back is not a new move
         if now - self.last_at < wait:
             return None

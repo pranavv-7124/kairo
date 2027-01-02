@@ -21,11 +21,24 @@ DATA = Path(__file__).resolve().parent.parent / "data" / "gestures.npz"
 TAKE = 45  # examples in one recording
 
 
+def inside(points: np.ndarray, speed: np.ndarray, w: int, h: int, margin: float = 0.05) -> bool:
+    """Is the palm clear of the picture's edge, and will it still be in a moment?"""
+    x, y = points[[0, 5, 17]].mean(0) + speed * 0.15
+    return bool(margin * w < x < (1 - margin) * w and margin * h < y < (1 - margin) * h)
+
+
 class Followed:
     """What is remembered about one hand from frame to frame."""
 
     def __init__(self, net: MoveNet):
         self.steady, self.moves, self.far, self.seen = Steady(), MoveReader(net), None, 0.0
+        self.palm = None
+
+    def speed(self, now: float, points: np.ndarray) -> np.ndarray:
+        """How fast the palm is going, in pixels a second. Called once a frame, before `seen` is set."""
+        palm, before = points[[0, 5, 17]].mean(0), self.palm
+        self.palm = palm
+        return (palm - before) / max(now - self.seen, 1e-3) if before is not None else np.zeros(2, np.float32)
 
 
 class Pipeline:
@@ -60,10 +73,11 @@ class Pipeline:
         for hand in hands:
             start = time.perf_counter()
             mine = self.followed.setdefault(hand.key, Followed(self.net))
+            speed = mine.speed(now, hand.points)
             mine.seen = now
             size = float(hand_size(hand.points[None])[0])
             out = straight(hand.points)
-            move = mine.moves.add(now, hand.points, np.array(out, np.float32))  # the raw joints: nothing smoothed away
+            move = mine.moves.add(now, hand.points, np.array(out, np.float32), inside(hand.points, speed, w, h))  # the raw joints: nothing smoothed away
             if move:
                 moved.append({"key": hand.key, "name": move.name, "sure": round(move.sure, 2), "at": (hand.points[9] / scale).round(4).tolist()})
             far = distance(hand.points, w)
