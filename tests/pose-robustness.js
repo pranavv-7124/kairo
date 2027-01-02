@@ -1,6 +1,6 @@
 const fs=require('fs');const s=fs.readFileSync(process.argv[2],'utf8');
 const grab=(a,b)=>{const i=s.indexOf(a);return s.slice(i,s.indexOf(b,i))};
-const code=`const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),lerp=(a,b,t)=>a+(b-a)*t;`+grab('function classify(p','function feed(').replace(/let gap[^\n]*$/,'')+grab('const FX=[-.33','class Fake')+';return{classify,joints}';
+const code='const window={'+s.match(/window\.(KAIRO_BRAIN=.*?})<\/script>/s)[1].replace('=',':')+`};const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),lerp=(a,b,t)=>a+(b-a)*t;`+grab('const brain2=','function frameNumbers(')+grab('function classify(p','function feed(').replace(/let gap[^\n]*$/,'')+grab('const FX=[-.33','class Fake')+';return{classify,joints}';
 const {classify,joints}=new Function(code)();
 const P=['fist','open','point','peace','horns','shaka','pinch'];const g=()=>{let u=0;for(let i=0;i<6;i++)u+=Math.random();return(u-3)/.707};
 const view=(p,yaw,pitch,roll,n)=>p.map((q,i)=>{const fl=[6,7,8,10,11,12,14,15,16,18,19,20].includes(i);let x=q.x*Math.cos(yaw),y=q.y*Math.cos(pitch);const X=x*Math.cos(roll)-y*Math.sin(roll),Y=x*Math.sin(roll)+y*Math.cos(roll);return{x:100*(X+g()*n),y:100*(Y+g()*n)}});
