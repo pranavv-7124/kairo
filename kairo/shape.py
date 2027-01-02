@@ -76,6 +76,19 @@ class ShapeReader:
         skin = cv2.morphologyEx(skin, cv2.MORPH_OPEN, round_)
         return cv2.morphologyEx(skin, cv2.MORPH_CLOSE, round_)
 
+    @staticmethod
+    def near(points: np.ndarray, size: tuple, origin: np.ndarray) -> np.ndarray:
+        """Where this hand can be at all. Colour cannot tell a hand from the face behind it, but the joints can."""
+        at = points - origin
+        span = float(max(np.hypot(*(points[9] - points[0])), 1.1 * np.hypot(*(points[5] - points[17]))))
+        room = np.zeros(size, np.uint8)
+        palm = cv2.convexHull(at[PALM].astype(np.int32))
+        cv2.fillConvexPoly(room, palm, 255)
+        cv2.polylines(room, [palm], True, 255, max(int(span * 0.34), 3))
+        for chain in FINGERS:
+            cv2.polylines(room, [at[chain].astype(np.int32)], False, 255, max(int(span * 0.36), 3))
+        return room
+
     def read(self, frame: np.ndarray, points: np.ndarray) -> Shape | None:
         """Look only inside the hand's own region, cut off below the wrist."""
         h, w = frame.shape[:2]
@@ -89,6 +102,7 @@ class ShapeReader:
         ys, xs = np.mgrid[low[1] : high[1], low[0] : high[0]]
         along = (xs - points[0][0]) * up[0] + (ys - points[0][1]) * up[1]
         part[along < -0.12 * reach] = 0
+        part &= self.near(points, part.shape, low)
         outlines, _ = cv2.findContours(part, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         if not outlines:
             return None

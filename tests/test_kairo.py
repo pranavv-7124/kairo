@@ -1,5 +1,6 @@
 import json
 
+import cv2
 import numpy as np
 import pytest
 
@@ -226,3 +227,38 @@ def test_closing_three_fingers_to_point_is_not_a_grab():
     assert reader.decide(1.0, grab) is None
     reader.out = np.array([0.05, 0.02, 0.02, 0.02])
     assert reader.decide(1.1, grab).name == "grab"
+
+
+def test_raw_and_compressed_pictures_are_both_read_and_bad_ones_refused():
+    from kairo.server import picture
+
+    bgr = np.random.default_rng(1).integers(0, 255, (6, 8, 3), np.uint8)
+    rgba = np.dstack([bgr[..., ::-1], np.full((6, 8), 255, np.uint8)]).tobytes()
+    head = b"KRAW" + (8).to_bytes(2, "big") + (6).to_bytes(2, "big")
+    assert (picture(head + rgba) == bgr).all()
+    assert picture(cv2.imencode(".png", bgr)[1].tobytes()).shape == (6, 8, 3)
+    assert picture(head + rgba[:-1]) is None and picture(head) is None and picture(b"KRAW") is None and picture(b"") is None
+
+
+def test_cores_keep_the_quickest_choice():
+    from kairo.cores import Cores
+
+    cores, cost = Cores(8), {1: 30, 2: 18, 3: 12, 4: 9, 6: 20, 8: 45}
+    for _ in range(20 + len(cores.choices) * cores.TRY):
+        cores.took(cost.get(cv2.getNumThreads(), 50))
+    assert cores.best == 4 and cv2.getNumThreads() == 4
+
+
+def test_outline_stays_off_a_face_of_the_same_colour():
+    points = hand("open", size=90, at=(260, 260))
+    frame = np.full((400, 500, 3), (90, 60, 40), np.uint8)
+    skin = (120, 150, 205)
+    cv2.circle(frame, (190, 150), 70, skin, -1)  # the face, touching the fingers
+    for chain in ([0, 1, 2, 3, 4], [0, 5, 6, 7, 8], [0, 9, 10, 11, 12], [0, 13, 14, 15, 16], [0, 17, 18, 19, 20]):
+        cv2.polylines(frame, [points[chain].astype(np.int32)], False, skin, 20)
+    cv2.fillConvexPoly(frame, cv2.convexHull(points[[0, 1, 5, 9, 13, 17]].astype(np.int32)), skin)
+    reader = ShapeReader()
+    reader.learn_colour(frame, points)
+    outline = reader.read(frame, points).outline
+    nearest = np.linalg.norm(outline[:, None] - points[None], axis=2).min(1)
+    assert nearest.max() < 0.75 * 90
