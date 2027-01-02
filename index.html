@@ -46,7 +46,7 @@ video,#soft{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;trans
 <style>
 #bar{position:fixed;top:16px;right:18px;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;max-width:calc(100vw - 36px);opacity:.5;transition:opacity .2s}
 #bar:hover,#bar:focus-within{opacity:1}
-body.nopanel #see,body.clean :is(#see,#bar,#more,#moves,#poses,#book){display:none!important}body.clean.calm{cursor:none}#unclean{position:fixed;top:16px;right:18px;z-index:5}body.calm #unclean{display:none}
+body.nopanel #see,body.clean :is(#see,#bar,#more,#poses,#book){display:none!important}body.clean.calm{cursor:none}#unclean{position:fixed;top:16px;right:18px;z-index:5;display:flex;gap:8px}#unclean[hidden]{display:none}body.calm #unclean{display:none}
 #poses{position:fixed;left:16px;right:326px;bottom:16px;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;pointer-events:none}
 #poses button{pointer-events:auto;padding:0 13px;font-size:14px}
 #book{position:fixed;right:18px;top:74px;bottom:78px;width:min(440px,calc(100vw - 36px));background:#08080aee;border:1px solid #ffffff30;padding:20px;display:flex;flex-direction:column;gap:12px;overflow:auto;z-index:2}
@@ -65,15 +65,16 @@ body.nopanel #see,body.clean :is(#see,#bar,#more,#moves,#poses,#book){display:no
 #replay{position:fixed;inset:0;z-index:6;background:#050507f2;display:grid;grid-template-rows:1fr auto;gap:14px;padding:18px}#film{width:100%;height:100%;object-fit:contain;min-height:0}#reel{display:grid;gap:10px;justify-items:center}#reel p{margin:0;font-size:18px;min-height:1.5em;text-align:center}#seek{width:min(720px,100%);accent-color:var(--hot);height:28px}
 #replay[hidden],#hold[hidden]{display:none}
 #more{position:fixed;right:18px;top:68px;display:grid;gap:6px;width:min(290px,calc(100vw - 36px));z-index:3}#more button{text-align:start;background:#08080aee}
-#moves{position:fixed;left:18px;top:16px;display:grid;gap:2px;pointer-events:none;font-size:14px;text-shadow:0 1px 4px #000,0 0 10px #000}
-#moves div{display:flex;align-items:center;gap:8px;opacity:.72;padding:1px 8px 1px 2px}#moves div.on{opacity:1;background:#08080acc;box-shadow:inset 3px 0 var(--hot)}#moves b{font-weight:600}
+#moves{position:fixed;left:18px;top:16px;display:grid;gap:2px;pointer-events:none;font-size:14px;padding:8px 10px 8px 6px;background:#08080aa6;text-shadow:0 1px 4px #000,0 0 10px #000}
+#moves div{display:flex;align-items:center;gap:8px;opacity:.9;padding:1px 8px 1px 2px}#moves div.on{opacity:1;background:#08080acc;box-shadow:inset 3px 0 var(--hot);color:#fff}#moves div.on b{color:var(--hot)}#moves b{font-weight:600}
 #moves svg{width:30px;height:34px;overflow:visible;fill:none;stroke:#f3f1ee;stroke-width:.17;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 2px #000)}#moves i{font-style:normal;opacity:.8}
 #hold{position:fixed;inset:0;display:grid;place-items:center;background:#050507c4;z-index:5;text-align:center}#hold h2{font:800 clamp(40px,7vw,76px)/1 Cinzel,Georgia,serif;margin:0 0 22px}
 @media(max-width:700px){#poses{right:16px}#bar button{padding:0 11px;font-size:14px}#bar{gap:5px}#moves{top:122px;font-size:13px}#moves svg{width:24px;height:27px}#poses button{padding:0 9px;font-size:13px}}
+@media(max-height:680px){#moves{font-size:12px;gap:0}#moves svg{width:20px;height:23px}}
 @media(max-width:700px){#moves:not([hidden])~#see,body:has(#moves:not([hidden])) #see{display:none}#book{top:128px;bottom:16px}}
 </style>
 <nav id="bar" hidden><button id="mvBtn" aria-pressed="false" title="Show the move list (M)">Moves</button><button id="again" title="Step through the last five seconds (L)">Replay</button><button id="rec" aria-pressed="false" title="Record a clip with sound (R)">Record</button><button id="panelBtn" title="Show or hide the side panel (H)">Hide panel</button><button id="cleanBtn" title="Only you and the effects, for recording (F)">Full screen</button><button id="moreBtn" aria-expanded="false">More</button></nav>
-<button id="unclean" hidden>Show controls</button>
+<div id="unclean" hidden><button id="cleanMoves" title="Show or hide the move list (M)">Show moves</button><button id="cleanBack" title="Leave full screen (F)">Show controls</button></div>
 <div id="more" hidden><button id="pauseBtn">Pause</button><button id="bookBtn" aria-pressed="false">Spellbook</button><button id="snd" aria-pressed="true">Sound</button><button id="qual" title="Effect quality. The camera picture stays sharp at every level.">Auto</button><button id="quit">Exit</button></div>
 <aside id="see" hidden aria-label="What the computer sees">
   <h2 id="said">No hand yet</h2><p id="why"></p>
@@ -731,7 +732,7 @@ function seeLayers(){
 let clean=false,restT=0;
 const cls=document.body.classList,sideRoom=()=>W>700&&!clean&&!cls.contains('nopanel')?310:0;
 function panelOn(on,keep=true){cls.toggle('nopanel',!on);$('panelBtn').textContent=on?'Hide panel':'Show panel';if(keep)try{localStorage.setItem('kairo.panel',on?1:0)}catch(e){}}
-function rest(){cls.remove('calm');clearTimeout(restT);if(clean)restT=setTimeout(()=>{if($('unclean').matches(':hover,:focus-visible'))rest();else if(clean)cls.add('calm')},3000)}      // the way back shows while the mouse moves, then leaves the picture
+function rest(){cls.remove('calm');clearTimeout(restT);if(clean)restT=setTimeout(()=>{if($('unclean').matches(':hover,:has(:focus-visible)'))rest();else if(clean)cls.add('calm')},3000)}      // the way back shows while the mouse moves, then leaves the picture
 function cleanView(on){if(on&&mode==='intro')return;clean=on;cls.toggle('clean',on);$('unclean').hidden=!on;if(on)document.activeElement?.blur();rest();
   const d=document;try{if(on&&!d.fullscreenElement)d.documentElement.requestFullscreen?.().then(()=>{if(!clean)d.exitFullscreen().catch(()=>{})}).catch(()=>{});else if(!on&&d.fullscreenElement)d.exitFullscreen().catch(()=>{})}catch(e){}}
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&clean)cleanView(false)});
@@ -806,7 +807,7 @@ function frame(ms){
   if(!slots.some(s=>s.charging&&now-s.charging<1.4))power=Math.max(0,power-dt*.5);
   try{drone()}catch(e){}
   for(const[r,a,b]of show.effects&&!quiz&&mode!=='intro'?activeRules():[]){const o=r.fx==='charge'?r.o:{...r.o,size:(r.o.size||1)*boost()};if(DUO.includes(r.fx))held[r.fx](a,b,o,dt);else{held[r.fx](a,null,o,dt);if(b)held[r.fx](b,null,o,dt)}}
-  brain(dt);freeze=Math.max(0,freeze-dt);const sdt=calm||!freeze?dt:dt*.04;vt+=sdt;step(sdt);render(sdt);hud();quizTick();keep();light();if(recorder){if(mode==='cam'){const v=crop();rg.save();rg.translate(rc.width,0);rg.scale(-1,1);rg.drawImage(camView(),v.sx,v.sy,v.sw,v.sh,0,0,rc.width,rc.height);rg.restore()}rg.drawImage(gc,0,0,rc.width,rc.height);rg.drawImage(cv,0,0,rc.width,rc.height)}
+  brain(dt);freeze=Math.max(0,freeze-dt);const sdt=calm||!freeze?dt:dt*.04;vt+=sdt;step(sdt);render(sdt);hud();quizTick();keep();light();if(recorder){if(mode==='cam'){const v=crop();rg.save();rg.translate(rc.width,0);rg.scale(-1,1);rg.drawImage(camView(),v.sx,v.sy,v.sw,v.sh,0,0,rc.width,rc.height);rg.restore()}rg.drawImage(gc,0,0,rc.width,rc.height);rg.drawImage(cv,0,0,rc.width,rc.height);drawList(rg,rc.width/W)}
   requestAnimationFrame(frame)}
 
 /* Runs one tracker on its own thread. The tracking library expects a page, so give it the few page parts it uses. */
@@ -899,15 +900,23 @@ $('pick').addEventListener('click',e=>{const b=e.target.closest('button');if(b)c
 $('src').addEventListener('input',()=>compile());
 $('reset').addEventListener('click',()=>{$('src').value=FIGHTERS[who].book;compile()});
 $('goCam').addEventListener('click',startCam);
-$('panelBtn').addEventListener('click',()=>panelOn(cls.contains('nopanel')));$('cleanBtn').addEventListener('click',()=>cleanView(true));$('unclean').addEventListener('click',()=>cleanView(false));try{if(localStorage.getItem('kairo.panel')==='0')panelOn(false,false)}catch(e){}
+$('panelBtn').addEventListener('click',()=>panelOn(cls.contains('nopanel')));$('cleanBtn').addEventListener('click',()=>cleanView(true));$('cleanBack').addEventListener('click',()=>cleanView(false));$('cleanMoves').addEventListener('click',()=>showMoves($('moves').hidden));try{if(localStorage.getItem('kairo.panel')==='0')panelOn(false,false)}catch(e){}
 $('quizGo').addEventListener('click',quizStart);$('again').addEventListener('click',()=>replay(true));$('rclose').addEventListener('click',()=>replay(false));$('rplay').addEventListener('click',()=>roll(!rolling));$('rback').addEventListener('click',()=>{roll(false);showFrame(shownAt-1)});$('rnext').addEventListener('click',()=>{roll(false);showFrame(shownAt+1)});$('seek').addEventListener('input',e=>{roll(false);showFrame(+e.target.value)});
 $('goMouse').addEventListener('click',()=>{audio();play('mouse')});
 $('quit').addEventListener('click',stop);$('rec').addEventListener('click',record);
 const handIcon=p=>{if(!POSES.includes(p))return`<i>${(GESTS.includes(p)?nice(p):p).replace(/[&<>"']/g,'')}</i>`;const j=joints(p),pt=q=>`${q.x.toFixed(2)} ${q.y.toFixed(2)}`;return`<svg viewBox="-1 -1.5 2 2.3" aria-hidden="true">${LINKS.slice(1).map(l=>`<path d="M${l.map(i=>pt(j[i])).join('L')}"/>`).join('')}<path d="M${[1,2,3,4].map(i=>pt(j[i])).join('L')}"/><path d="M${[0,1,5,9,13,17,0].map(i=>pt(j[i])).join('L')}"/></svg>`};
 let mvOn=false;try{mvOn=localStorage.getItem('kairo.moves')==='1'}catch(e){}
-function listMoves(){const nice={charge:'Charge power',element:`Next element: ${['Ice','Water','Life',FIGHTERS[who].name][nature]}`},esc=t=>t.replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);$('moves').innerHTML=rules.map(r=>`<div data-k="${r.keys.join(r.both?'+':'>')}">${r.keys.map(handIcon).join(`<i>${r.both?'+':'then'}</i>`)}<b>${esc(r.o.name||nice[r.fx]||r.fx)}</b></div>`).join('')}
-function showMoves(on){mvOn=on;try{localStorage.setItem('kairo.moves',on?1:0)}catch(e){}$('moves').hidden=!on||mode==='intro';$('mvBtn').setAttribute('aria-pressed',on)}
-let litAt='';function light(){const[a,b]=slots,k=a.on&&b.on&&duo?duo.keys.join('+'):(slots.find(s=>s.on&&s.pose)||{}).pose||'';if(k===litAt)return;litAt=k;for(const d of $('moves').children)d.classList.toggle('on',d.dataset.k===k)}
+function listMoves(){const nice={charge:'Charge power',element:`Next element: ${['Ice','Water','Life',FIGHTERS[who].name][nature]}`},esc=t=>t.replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);$('moves').innerHTML=rules.map(r=>`<div data-k="${r.keys.join(r.both?'+':'>')}">${r.keys.map(handIcon).join(`<i>${r.both?'+':'then'}</i>`)}<b>${esc(r.o.name||nice[r.fx]||r.fx)}</b></div>`).join('');litAt='?'}
+function showMoves(on){mvOn=on;try{localStorage.setItem('kairo.moves',on?1:0)}catch(e){}$('moves').hidden=!on||mode==='intro';$('mvBtn').setAttribute('aria-pressed',on);$('cleanMoves').textContent=on?'Hide moves':'Show moves';litAt='?'}
+let litAt='';function light(){const[a,b]=slots,hit=slots.find(s=>s.on&&s.move&&now-s.move.at<1.2),k=(a.on&&b.on&&duo?duo.keys.join('+'):(slots.find(s=>s.on&&s.pose)||{}).pose||'')+'|'+(hit?hit.move.name:'');if(k===litAt)return;litAt=k;const on=k.split('|');for(const d of $('moves').children)d.classList.toggle('on',!!d.dataset.k&&on.includes(d.dataset.k));listPic=null}
+/* The move list is page text, which a recording of the stage would miss, so it is copied into the clip. */
+let listPic=null;const icons=new Map();
+function iconPic(v){const k=v.innerHTML;if(!icons.has(k)){const c=v.cloneNode(true),i=new Image();c.setAttribute('xmlns','http://www.w3.org/2000/svg');c.setAttribute('width',90);c.setAttribute('height',102);c.setAttribute('style','overflow:visible;fill:none;stroke:#f3f1ee;stroke-width:.17;stroke-linecap:round;stroke-linejoin:round');i.onload=()=>{listPic=null};i.src='data:image/svg+xml,'+encodeURIComponent(c.outerHTML);icons.set(k,i)}return icons.get(k)}
+function drawList(x,k){const box=$('moves');if(box.hidden||!box.children.length)return;const o=box.getBoundingClientRect();
+  if(!listPic){const c=listPic=document.createElement('canvas'),q=c.getContext('2d');c.width=Math.ceil(o.width*k);c.height=Math.ceil(o.height*k);q.scale(k,k);q.translate(-o.left,-o.top);q.fillStyle='#08080aa6';q.fillRect(o.left,o.top,o.width,o.height);q.textBaseline='middle';
+    for(const d of box.children){const r=d.getBoundingClientRect(),on=d.classList.contains('on');if(on){q.fillStyle='#08080acc';q.fillRect(r.left,r.top,r.width,r.height);q.fillStyle=getComputedStyle(d.querySelector('b')).color;q.fillRect(r.left,r.top,3,r.height)}
+      for(const e of d.children){const b=e.getBoundingClientRect();if(e.tagName.toLowerCase()==='svg'){const i=iconPic(e);if(i.complete&&i.naturalWidth)q.drawImage(i,b.left,b.top,b.width,b.height)}else{const f=getComputedStyle(e);q.font=`${f.fontWeight} ${f.fontSize} ${f.fontFamily}`;q.fillStyle=f.color;q.globalAlpha=e.tagName==='I'?.8:1;q.fillText(e.textContent,b.left,b.top+b.height/2);q.globalAlpha=1}}}}
+  x.drawImage(listPic,o.left*k,o.top*k)}
 const more=on=>{$('more').hidden=!on;$('moreBtn').setAttribute('aria-expanded',on)};
 $('mvBtn').addEventListener('click',()=>{showMoves($('moves').hidden)});$('moreBtn').addEventListener('click',()=>more($('more').hidden));cv.addEventListener('pointerdown',()=>more(false));
 $('pauseBtn').addEventListener('click',()=>{more(false);pause(true)});$('resume').addEventListener('click',()=>pause(false));
