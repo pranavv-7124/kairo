@@ -69,6 +69,6 @@ python -m pytest           # tests
 - Touching or blurred fingers fool the outline reader. The joints usually survive.
 - Accuracy has been checked on short clips, not yet on many people or lighting conditions.
 
-The two networks come from Google's MediaPipe under the Apache License 2.0. See [models/NOTICE.md](models/NOTICE.md). The earlier game version lives on under the tag `game-v1`.
+The two networks come from Google's MediaPipe under the Apache License 2.0. See [models/NOTICE.md](models/NOTICE.md). The earlier game version lives on in the `game-v1` branch.
 
 Some effects flash brightly. Reduced-motion settings turn the flashes off.
