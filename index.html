@@ -68,7 +68,7 @@ video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;transform:s
 #moves svg{width:30px;height:34px;overflow:visible;fill:none;stroke:#f3f1ee;stroke-width:.17;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 2px #000)}#moves i{font-style:normal;opacity:.8}
 #hold{position:fixed;inset:0;display:grid;place-items:center;background:#050507c4;z-index:5;text-align:center}#hold h2{font:800 clamp(40px,7vw,76px)/1 Cinzel,Georgia,serif;margin:0 0 22px}
 @media(max-width:700px){#poses{right:16px}#bar button{padding:0 11px;font-size:14px}#bar{gap:5px}#moves{top:112px;font-size:13px}#moves svg{width:24px;height:27px}#poses button{padding:0 9px;font-size:13px}}
-@media(max-width:700px){#book{top:126px;bottom:16px}}
+@media(max-width:700px){#moves:not([hidden])~#see,body:has(#moves:not([hidden])) #see{display:none}#book{top:126px;bottom:16px}}
 </style>
 <nav id="bar" hidden><button id="mvBtn" aria-pressed="false" title="Show the move list (M)">Moves</button><button id="again" title="Step through the last five seconds (L)">Replay</button><button id="rec" aria-pressed="false" title="Record a clip with sound (R)">Record</button><button id="moreBtn" aria-expanded="false">More</button></nav>
 <div id="more" hidden><button id="pauseBtn">Pause</button><button id="bookBtn" aria-pressed="false">Spellbook</button><button id="snd" aria-pressed="true">Sound</button><button id="qual" title="Effect quality. The camera picture stays sharp at every level.">Auto</button><button id="quit">Exit</button></div>
@@ -78,7 +78,7 @@ video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;transform:s
   <div id="layers" role="group" aria-label="Layers"></div>
   <p id="moved"></p><p id="versus"></p><p id="cost"></p>
   <form id="teach"><label for="tname">Teach a gesture</label><div><input id="tname" maxlength="20" autocomplete="off" placeholder="Name it"><button id="tgo">Record</button></div></form>
-  <div id="known"></div><div id="result" class="scroll"></div><p id="link"></p>
+  <button id="quizGo" type="button">Test my moves</button><div id="known"></div><div id="result" class="scroll"></div><p id="link"></p>
 </aside>
 <section id="moves" hidden aria-label="Move list"></section>
 <div id="hold" hidden role="dialog" aria-modal="true" aria-label="Paused"><div><h2>Paused</h2><button id="resume" class="hot">Resume</button></div></div>
@@ -215,11 +215,12 @@ function moveNet(x){const B=brain2;let T=32,C=11;
     for(let t=0;t<n;t++){const o=t*O;for(let c=0;c<O;c++)y[o+c]=b[c];for(let k=0;k<K;k++){const q=t*step+k-pad;if(q<0||q>=T)continue;for(let a=0;a<I;a++){const v=x[q*C+a];if(!v)continue;const m=(k*I+a)*O;for(let c=0;c<O;c++)y[o+c]+=v*w.d[m+c]}}for(let c=0;c<O;c++)if(y[o+c]<0)y[o+c]=0}x=y;T=n;C=O}
   const full=(x,i,relu)=>{const w=B['w'+i],[I,O]=w.s,y=Float32Array.from(B['b'+i].d);for(let a=0;a<I;a++){const v=x[a];if(v)for(let c=0;c<O;c++)y[c]+=v*w.d[a*O+c]}if(relu)for(let c=0;c<O;c++)if(y[c]<0)y[c]=0;return y};
   const z=full(full(x,4,1),5),top=Math.max(...z),e=[...z].map(v=>Math.exp(v-top)),sum=e.reduce((a,b)=>a+b);return e.map(v=>v/sum)}
+function tipSpan(x){let a=9,b=-9,c=9,d=-9;for(let n=14;n<32;n++){const o=n*11;if(!x[o+10])continue;const u=x[o]+x[o+2],v=x[o+1]+x[o+3];a=Math.min(a,u);b=Math.max(b,u);c=Math.min(c,v);d=Math.max(d,v)}return Math.max(b-a,d-c,0)}
 class MoveReader{constructor(){this.reset()}
-  reset(){this.born=null;this.log=[];this.held=this.last=0;this.lastAt=-9;this.streak=[0,0];this.asked=-9}
-  add(at,p,out){const l=this.log;if(l.length&&at-l[l.length-1].t>.5)this.reset();this.born??=at;if(at-this.born<.15)return null;this.log.push({t:at,v:frameNumbers(p,out)});if(this.log.length>160)this.log.shift();if(!brain2||at-this.asked<.03||at-this.log[0].t<.25)return null;this.asked=at;return this.decide(at,moveNet(moveTable(this.log,at)))}
-  decide(at,c){if(this.held&&c[this.held]<READ.low)this.held=0;let b=0;for(let i=1;i<c.length;i++)if(c[i]>c[b])b=i;this.streak=[b,b===this.streak[0]?this.streak[1]+1:1];
-    if(!b||b===this.held||c[b]<READ.sure||(this.streak[1]<2&&c[b]<READ.once))return null;const wait=b<10&&[0,2,1,4,3,6,5,0,9,8][b]===this.last&&this.last?.8:.25;if(at-this.lastAt<wait)return null;this.held=this.last=b;this.lastAt=at;return{name:GESTS[b],sure:c[b]}}}
+  reset(){this.born=this.out=null;this.cut=-9;this.log=[];this.held=this.last=0;this.lastAt=-9;this.streak=[0,0];this.asked=-9}
+  add(at,p,out){const l0=this.log[this.log.length-1],qx=(p[0].x+p[5].x+p[17].x)/3,qy=(p[0].y+p[5].y+p[17].y)/3,go=l0&&at>l0.t?.15/(at-l0.t):0,px=qx+(l0?qx-l0.v[0]:0)*go,py=qy+(l0?qy-l0.v[1]:0)*go;const l=this.log;if(l.length&&at-l[l.length-1].t>.5)this.reset();if(!(px>W*.05&&px<W*.95&&py>H*.05&&py<H*.95))this.cut=at;this.out=out.slice(1);this.born??=at;if(at-this.born<.15)return null;this.log.push({t:at,v:frameNumbers(p,out)});if(this.log.length>160)this.log.shift();if(!brain2||at-this.asked<.03||at-this.log[0].t<.25)return null;this.asked=at;const x=moveTable(this.log,at);return this.decide(at,moveNet(x),tipSpan(x))}
+  decide(at,c,span=9){if(this.held&&c[this.held]<READ.low)this.held=0;let b=0;for(let i=1;i<c.length;i++)if(c[i]>c[b])b=i;this.streak=[b,b===this.streak[0]?this.streak[1]+1:1];
+    if(!b||b===this.held||c[b]<READ.sure||(this.streak[1]<2&&c[b]<READ.once))return null;if(at-this.cut<.5&&[4,8,9,10,11].includes(b))return null;if(this.out&&(b===10&&Math.max(...this.out)>.85||b===11&&Math.min(...this.out)<.15))return null;if((b===5||b===6)&&span<.4)return null;const wait=b<10&&[0,2,1,4,3,6,5,0,9,8][b]===this.last&&this.last?.8:.25;if(at-this.lastAt<wait)return null;this.held=this.last=b;this.lastAt=at;return{name:GESTS[b],sure:c[b]}}}
 const READ={sure:.85,low:.4,once:.93};
 /* One Euro filter: smooths a resting hand, lets go of a fast one (kairo/steady.py) */
 class Steady{at=null;go(t,p,size){if(this.at===null||t-this.at>.4||t<=this.at){this.at=t;this.x=p.map(q=>({x:q.x,y:q.y}));this.v=p.map(()=>({x:0,y:0}));return this.x.map(q=>({...q}))}
@@ -229,6 +230,7 @@ const howFar=p=>{const f=crop().vw*crop().s/2/Math.tan(31*Math.PI/180);return Ma
 const moved=[];
 function onMove(s,m){
   m={...m,at:now,who:side(s)};s.move=m;moved.push(m);if(moved.length>4)moved.shift();say(`${m.who}.${m.name.replace('-','_')}()  ${Math.round(m.sure*100)}%`);if(film.length)film[film.length-1].move=m;
+  if(quiz){quizSaw(m);return}
   if(!show.effects||mode==='intro')return;const r=rules.find(r=>r.keys.length===1&&r.keys[0]===m.name);if(!r)return;
   if(CAST.includes(r.fx))fire(r.fx,s,r.o);else if(s.pose){s.combo=r;s.spent='';s.since=now;if(r.o.name)title(r.o.name,r.fx)}}
 
@@ -262,7 +264,7 @@ function enter(s,k){
   let best=null;for(const r of rules)if(!r.both&&r.keys.length>1&&r.keys.length<=s.hist.length){
     const tail=s.hist.slice(-r.keys.length).map(h=>h.k);if(tail.every((v,i)=>v===r.keys[i])&&(!best||r.keys.length>best.keys.length))best=r}
   s.combo=best;
-  if(!show.effects||mode==='intro')return;const r=best||rules.find(r=>!r.both&&r.keys.length===1&&r.keys[0]===k);
+  if(!show.effects||quiz||mode==='intro')return;const r=best||rules.find(r=>!r.both&&r.keys.length===1&&r.keys[0]===k);
   if(!r||(s.spent&&!best))return;if(best)s.hist=[];
   if(CAST.includes(r.fx))fire(r.fx,s,r.o);else if(r.o.name)title(r.o.name,r.fx);
 }
@@ -535,7 +537,8 @@ function matter(){                              // red water, green plant, blue 
   for(const f of flowers){const g=clamp(f.t/.5,0,1)*clamp((f.life-f.t)/.6,0,1);for(let i=0;i<6;i++){const a=f.a+i/6*TAU;xg.save();xg.translate(f.x,f.y);xg.rotate(a);xg.fillStyle='#000';xg.fillRect(0,0,0,0);xg.fillStyle=i%2?'#ff0':'#cc0';xg.beginPath();xg.ellipse(f.r*.62*g,0,f.r*.55*g,f.r*.34*g,0,0,TAU);xg.fill();xg.restore()}}
   for(const c of crystals){const g=clamp(c.t/.16,0,1)*clamp((c.life-c.t)/.25,0,1),l=c.l*g,w=c.w*g,C=Math.cos(c.a),S=Math.sin(c.a),p=(u,v)=>[c.x+C*u*l-S*v*w,c.y+S*u*l+C*v*w];xg.fillStyle='#00f';xg.beginPath();[[-.12,0],[.08,-.5],[.72,-.42],[1,0],[.72,.42],[.08,.5]].forEach(q=>xg.lineTo(...p(...q)));xg.closePath();xg.fill()}
   return true}
-function book(k){let b=null;try{b=localStorage.getItem('kairo.book.'+k)}catch(e){}return b||FIGHTERS[k].book}
+function book(k){let b=null;try{b=localStorage.getItem('kairo.book.'+k);if(b&&!localStorage.getItem('kairo.moving.'+k)){      // books saved before moving gestures existed get them once
+    if(!b.split('\n').some(l=>GESTS.includes(l.split(':')[0].trim())))localStorage.setItem('kairo.book.'+k,b=b.trimEnd()+'\n\n'+FIGHTERS[k].book.slice(FIGHTERS[k].book.indexOf('# moving gestures')));localStorage.setItem('kairo.moving.'+k,1)}}catch(e){}return b||FIGHTERS[k].book}
 /* ---------- physics on the processor: sparks, stone, bolts, the fire serpent ---------- */
 function step(dt){
   for(const i in strokes){const s=strokes[i];if(now-s.at>.12){if(s.len>H*.18){const a=s.pts[Math.max(0,s.pts.length-6)],h=s.pts[s.pts.length-1];worms.push({x:h.x,y:h.y,a:Math.atan2(h.y-a.y,h.x-a.x),t:0,w:rnd(1,-1)});if(worms.length>2)worms.shift();for(let k=0;k<s.pts.length;k+=Math.ceil(s.pts.length/10)){const q=s.pts[k];splat(q.x,q.y,H*.02,.8,0,0,.8)}say('trail.wake()',1);boom(.35)}delete strokes[i]}}
@@ -656,12 +659,13 @@ function panel(){
   $('layers').innerHTML=Object.keys(show).map(k=>`<button type="button" data-l="${k}" aria-pressed="${show[k]}" ${!eyes.on&&(k==='shape'||k==='motion')?'disabled':''}>${k[0].toUpperCase()+k.slice(1)}</button>`).join('');
   $('tgo').disabled=$('tname').disabled=!eyes.on;$('known').textContent='';for(const[n,t]of Object.entries(eyes.taught)){const b=document.createElement('button');b.type='button';b.textContent=`${n}, ${t} ${t>1?'takes':'take'}`;b.title=`Forget ${n}`;b.dataset.n=n;$('known').append(b)}
   if(Object.keys(eyes.taught).length){const b=document.createElement('button');b.type='button';b.textContent='Test me';b.dataset.test=1;$('known').append(b)}
-  setText('link',eyes.on?`Python is connected, OpenCV ${eyes.cv}.`:mode==='mouse'?'A model hand, read in the browser.':'Reading in the browser. Start Kairo from Python to unlock Shape, Motion and teaching.')}
+  setText('link',eyes.on?`Python is connected, OpenCV ${eyes.cv}.`:eyes.gone?'Python stopped. Run start.bat again and Kairo reconnects by itself. Until then the browser reads your hands.':mode==='mouse'?'A model hand, read in the browser.':'Reading in the browser. Start Kairo from Python to unlock Shape, Motion and teaching.')}
+let asking=0;function back(){clearTimeout(asking);asking=setTimeout(async()=>{if(mode!=='cam'){return}if(!eyes.on&&!await openEyes())back();else eyes.gone=false},3000)}
 function tell(o){if(eyes.on)eyes.ws.send(JSON.stringify(o))}
 function openEyes(){return new Promise(ok=>{
   if(!/^(127\.0\.0\.1|localhost)$/.test(location.hostname))return ok(false);let ws;try{ws=new WebSocket(`ws://${location.host}/see`)}catch(e){return ok(false)}const give=setTimeout(()=>{ws.close();ok(false)},2500);
   ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.hello){clearTimeout(give);Object.assign(eyes,{on:true,ws,cv:m.opencv,busy:false,taught:m.learned||{}});tell({do:'layers',on:['shape','motion'].filter(k=>show[k])});$('src').value=book(who);compile(true);panel();return ok(true)}hear(m)};
-  ws.onerror=()=>{clearTimeout(give);ok(false)};ws.onclose=()=>{clearTimeout(give);if(!eyes.on)return ok(false);eyes.on=eyes.busy=false;panel();if(mode==='cam')track(++run).catch(()=>{})}})}
+  ws.onerror=()=>{clearTimeout(give);ok(false)};ws.onclose=()=>{clearTimeout(give);if(!eyes.on)return ok(false);eyes.on=eyes.busy=false;eyes.data=null;eyes.gone=true;panel();back();if(mode==='cam')track(++run).catch(()=>{})}})}
 function hear(m){
   if(m.frame){eyes.busy=false;eyes.at=now;eyes.data=m;ready=true;tally.hand++;if(mode==='cam')feed(m.hands.map(h=>Object.assign(h.points.map(spot),{said:h.gesture,out:h.straight,far:h.far,move:m.moves.find(q=>q.key===h.key)})))}
   if(m.teaching)$('tgo').textContent=m.teaching.done<1?`${Math.round(m.teaching.done*100)}%`:'Record';
@@ -677,7 +681,7 @@ function look(){                                  // one small mirrored picture 
 /* ---------- on-screen text ---------- */
 function hud(){
   g.clearRect(0,0,W,H);seeLayers();if(mode==='intro')return;panelTick();const c=EL[ELN[element]][1].map(v=>Math.round(255*Math.pow(v,.45))),hot=`rgb(${c})`,fs=clamp(H*.019,13,20),lh=fs*1.65,x=22,by=mode==='mouse'?H-(W<500?206:W<760?150:92):H-34;
-  g.textBaseline='middle';g.textAlign='left';log.forEach((l,i)=>{const n=(now-l.at)*70|0,age=log.length-1-i;g.globalAlpha=l.hot?1:clamp(1-age*.16,.15,1);g.font=`${l.hot?700:500} ${fs}px "JetBrains Mono",monospace`;g.fillStyle=l.hot?hot:'#f3f1ee';const tx=l.t.slice(0,n)+(age===0&&n<l.t.length?'_':'');g.lineWidth=3;g.strokeStyle='#000a';g.strokeText(tx,x,by-lh*age);g.fillText(tx,x,by-lh*age)});
+  g.textBaseline='middle';g.textAlign='left';if($('moves').hidden)log.forEach((l,i)=>{const n=(now-l.at)*70|0,age=log.length-1-i;g.globalAlpha=l.hot?1:clamp(1-age*.16,.15,1);g.font=`${l.hot?700:500} ${fs}px "JetBrains Mono",monospace`;g.fillStyle=l.hot?hot:'#f3f1ee';const tx=l.t.slice(0,n)+(age===0&&n<l.t.length?'_':'');g.lineWidth=3;g.strokeStyle='#000a';g.strokeText(tx,x,by-lh*age);g.fillText(tx,x,by-lh*age)});
   g.globalAlpha=.85;g.font=`600 ${fs*.85}px Sora,sans-serif`;g.fillStyle='#f3f1ee';const lab=`${FIGHTERS[who].name}, ${fsm.state}`;g.lineWidth=3;g.strokeStyle='#000a';g.strokeText(lab,x+236,by+lh*.8);g.fillText(lab,x+236,by+lh*.8);for(let i=0;i<3;i++){g.fillStyle=i<fsm.stage?hot:'#ffffff30';g.fillRect(x+i*75,by+lh*.8+7,70,3)}
   g.globalAlpha=power>.01?1:0;g.fillStyle='#ffffff30';g.fillRect(x,by+lh*.8,220,2);g.fillStyle=hot;g.fillRect(x,by+lh*.8-1,220*power/1.5,4);g.globalAlpha=1;
   g.globalAlpha=1;
@@ -708,8 +712,8 @@ function frame(ms){
   for(const s of slots)if(s.on&&now-s.seen>Math.max(.45,gap*3)){s.on=false;s.gone=now;s.pose=s.cand='';s.hist=[]}
   if(!slots.some(s=>s.charging&&now-s.charging<1.4))power=Math.max(0,power-dt*.5);
   try{drone()}catch(e){}
-  for(const[r,a,b]of show.effects&&mode!=='intro'?activeRules():[]){const o=r.fx==='charge'?r.o:{...r.o,size:(r.o.size||1)*boost()};if(DUO.includes(r.fx))held[r.fx](a,b,o,dt);else{held[r.fx](a,null,o,dt);if(b)held[r.fx](b,null,o,dt)}}
-  brain(dt);freeze=Math.max(0,freeze-dt);const sdt=calm||!freeze?dt:dt*.04;vt+=sdt;step(sdt);render(sdt);hud();keep();light();if(recorder){if(mode==='cam'){const v=crop();rg.save();rg.translate(rc.width,0);rg.scale(-1,1);rg.drawImage(cam,v.sx,v.sy,v.sw,v.sh,0,0,rc.width,rc.height);rg.restore()}rg.drawImage(gc,0,0,rc.width,rc.height);rg.drawImage(cv,0,0,rc.width,rc.height)}
+  for(const[r,a,b]of show.effects&&!quiz&&mode!=='intro'?activeRules():[]){const o=r.fx==='charge'?r.o:{...r.o,size:(r.o.size||1)*boost()};if(DUO.includes(r.fx))held[r.fx](a,b,o,dt);else{held[r.fx](a,null,o,dt);if(b)held[r.fx](b,null,o,dt)}}
+  brain(dt);freeze=Math.max(0,freeze-dt);const sdt=calm||!freeze?dt:dt*.04;vt+=sdt;step(sdt);render(sdt);hud();quizTick();keep();light();if(recorder){if(mode==='cam'){const v=crop();rg.save();rg.translate(rc.width,0);rg.scale(-1,1);rg.drawImage(cam,v.sx,v.sy,v.sw,v.sh,0,0,rc.width,rc.height);rg.restore()}rg.drawImage(gc,0,0,rc.width,rc.height);rg.drawImage(cv,0,0,rc.width,rc.height)}
   requestAnimationFrame(frame)}
 
 /* Runs one tracker on its own thread. The tracking library expects a page, so give it the few page parts it uses. */
@@ -749,9 +753,24 @@ async function startCam(){
   catch(e){$('note').textContent=e.name==='NotFoundError'?'No camera found. The mouse version works without one.':'The camera is blocked here. Allow it in the browser, or try the mouse version.';return}
   stream.getVideoTracks()[0].addEventListener('ended',()=>{if(mode==='cam'){pause(false);stop();$('note').textContent='Your webcam was disconnected. Plug it in, then start again.'}});stream.getVideoTracks()[0].applyConstraints({frameRate:{min:24,ideal:30}}).catch(()=>{});cam.srcObject=stream;await cam.play();play('cam');cam.classList.add('on');camAt=now;const id=++run;
   track(id).catch(()=>{if(run!==id)return;stop();$('note').textContent='The hand tracker could not load. Check your connection and try again.'})}
-function clear(){wipeFilm();moved.length=0;vents.length=rocks.length=moths.length=embers.length=shards.length=bolts.length=cuts.length=shocks.length=worms.length=log.length=0;strokes={};ult=tit=duo=queue.length=0;crystals.length=drops.length=vines.length=flowers.length=waves.length=0;cold=coldT=fog=0;slots.forEach(s=>{s.rib=null;s.tide=0});if(nature)setNature(0);power=aura=0;fsm.state='idle';fsm.stage=0;freeze=0;slots.forEach(s=>{s.on=false;s.pose=s.cand='';s.hist=[];s.combo=null;s.spent=''});blank()}
+function clear(){quiz=null;$('quizGo').textContent='Test my moves';wipeFilm();moved.length=0;vents.length=rocks.length=moths.length=embers.length=shards.length=bolts.length=cuts.length=shocks.length=worms.length=log.length=0;strokes={};ult=tit=duo=queue.length=0;crystals.length=drops.length=vines.length=flowers.length=waves.length=0;cold=coldT=fog=0;slots.forEach(s=>{s.rib=null;s.tide=0});if(nature)setNature(0);power=aura=0;fsm.state='idle';fsm.stage=0;freeze=0;slots.forEach(s=>{s.on=false;s.pose=s.cand='';s.hist=[];s.combo=null;s.spent=''});blank()}
 function play(m){clear();mode=m;alloc();$('intro').hidden=true;$('bar').hidden=false;$('poses').hidden=m!=='mouse';$('see').hidden=false;panel();showMoves(mvOn&&(W>700||m==='cam'));if(m==='mouse'){mouse.x=W*.5;mouse.y=H*.5}}
 function stop(){run++;stream?.getTracks().forEach(t=>t.stop());stream=null;cam.classList.remove('on');if(recorder)record();clear();mode='intro';t0=now;$('intro').hidden=false;$('bar').hidden=$('poses').hidden=$('book').hidden=$('more').hidden=$('moves').hidden=$('hold').hidden=$('see').hidden=true;paused=false;$('bookBtn').setAttribute('aria-pressed',false);$('note').textContent='Video stays on your device. Contains bright flashes.'}
+
+/* ---------- test my moves: Kairo asks, watches and scores itself ---------- */
+let quiz=null;
+const ASK={none:'Hold still','swipe-left':'Swipe left','swipe-right':'Swipe right','swipe-up':'Swipe up','swipe-down':'Swipe down',clockwise:'Circle clockwise',anticlockwise:'Circle anticlockwise',wave:'Wave',push:'Push towards the camera',pull:'Pull away from the camera',grab:'Close your open hand',release:'Open your fist'},READY={grab:'Show an open hand',release:'Show a fist',pull:'Hold your hand near the camera',push:'Hold your hand back a little'};
+function quizStart(){if(mode==='intro')return;if(quiz){quiz=null;$('quizGo').textContent='Test my moves';return}const can=GESTS.slice(1).filter(k=>mode==='cam'||k!=='push'&&k!=='pull'),list=[...can,...can,'none','none','none'].map(k=>[Math.random(),k]).sort((a,b)=>a[0]-b[0]).map(v=>v[1]);quiz={list,n:0,at:now,step:'ready',got:[]};$('result').textContent='';$('quizGo').textContent='Stop the test'}
+function quizSaw(m){const q=quiz,want=q.list[q.n];if(q.step!=='go'||(want==='grab'&&m.name==='release')||(want==='release'&&m.name==='grab'))return;quizMark(m.name)}
+function quizMark(said){const q=quiz;q.got.push([q.list[q.n],said]);q.step='seen';q.at=now;q.said=said}
+function quizTick(){const q=quiz;if(!q)return;const want=q.list[q.n],t=now-q.at,hand=slots.some(s=>s.on);
+  if(q.step==='ready'){if(!hand&&t>1)q.at=now-1;else if(t>2){q.step='go';q.at=now}}else if(q.step==='go'&&t>(want==='none'?2.5:3.5))quizMark('none');else if(q.step==='seen'&&t>.9){q.n++;q.step='ready';q.at=now;if(q.n>=q.list.length)return quizEnd()}
+  const w=q.list[q.n],big=clamp(H*.07,30,64),x=(W-(W>700?310:0))/2,good=q.step==='seen'&&q.said===w,line=q.step==='ready'?(hand?READY[w]||'Get ready':'Show your hand'):q.step==='go'?ASK[w]:good?'Yes':q.said==='none'?'Missed':`Read as ${nice(q.said).toLowerCase()}`;
+  g.globalAlpha=1;g.textAlign='center';g.textBaseline='middle';g.lineWidth=7;g.strokeStyle='#000c';let z=big;do{g.font=`600 ${z}px Sora,system-ui,sans-serif`}while(g.measureText(line).width>(W-(W>700?310:0))*.94&&(z-=3)>16);g.fillStyle=q.step==='go'?'#fff':good?'#7dffb0':q.step==='seen'?'#ff9a7a':'#cfcac4';const y=H*(W>700?.16:.5);g.strokeText(line,x,y);g.fillText(line,x,y);
+  g.font='500 16px Sora,system-ui,sans-serif';g.lineWidth=4;g.fillStyle='#fff';const c=(q.step==='ready'&&hand?`Next: ${ASK[w].toLowerCase()}. `:'')+`${q.n+1} of ${q.list.length}`;g.strokeText(c,x,y+big*.85);g.fillText(c,x,y+big*.85)}
+function quizEnd(){const got=quiz.got,ok=got.filter(([a,b])=>a===b).length;quiz=null;$('quizGo').textContent='Test my moves';const box=$('result');box.textContent='';const p=document.createElement('p');p.textContent=`${ok} of ${got.length} right (${Math.round(ok/got.length*100)}%)`;box.append(p);const tb=document.createElement('table');
+  for(const k of[...GESTS.slice(1),'none']){const own=got.filter(v=>v[0]===k);if(!own.length)continue;const bad=own.filter(v=>v[1]!==k).map(v=>v[1]==='none'?'missed':k==='none'?`imagined ${nice(v[1]).toLowerCase()}`:`read as ${nice(v[1]).toLowerCase()}`),r=tb.insertRow();[k==='none'?'Hold still':nice(k),`${own.length-bad.length} of ${own.length}`,bad.join(', ')].forEach((v,i)=>{const c=r.insertCell();c.textContent=v;if(i===0)c.style.textAlign='left'});r.cells[1].style.color=bad.length?'#ff9a7a':'#7dffb0'}
+  box.append(tb);title(`${ok} of ${got.length}`);box.scrollIntoView({block:'nearest'})}
 
 /* ---------- slow-motion replay: the last five seconds, frame by frame ---------- */
 const film=[];let filmAt=0,taking=false,rolling=0,shownAt=0;
@@ -778,19 +797,19 @@ function record(){
   recorder.start();$('rec').textContent='Stop';$('rec').setAttribute('aria-pressed',true)}
 
 /* ---------- controls ---------- */
-function compile(first){const{out,errs}=parse($('src').value);ownRules=out;nature=0;rules=out;if(typeof LINKS!=='undefined')queueMicrotask(()=>{litAt='';listMoves()});$('err').className=errs.length?'':'ok';$('err').textContent=errs.length?errs.join('\n'):`${out.length} moves ready`;if(!first)try{localStorage.setItem('kairo.book.'+who,$('src').value)}catch(e){}}
+function compile(first){const{out,errs}=parse($('src').value);ownRules=out;nature=0;rules=out;if(typeof LINKS!=='undefined')queueMicrotask(()=>{litAt='';listMoves()});$('err').className=errs.length?'':'ok';$('err').textContent=errs.length?errs.join('\n'):`${out.length} moves ready`;if(!first)try{localStorage.setItem('kairo.book.'+who,$('src').value);localStorage.setItem('kairo.moving.'+who,1)}catch(e){}}
 $('src').value=FIGHTERS[who].book;compile(true);
-function choose(k,quiet){who=k;const f=FIGHTERS[k];element=ELN.indexOf(f.el);let b=null;try{b=localStorage.getItem('kairo.book.'+k);localStorage.setItem('kairo.who',k)}catch(e){}$('src').value=b||f.book;compile(true);
+function choose(k,quiet){who=k;const f=FIGHTERS[k];element=ELN.indexOf(f.el);try{localStorage.setItem('kairo.who',k)}catch(e){}$('src').value=book(k);compile(true);
   $('about').textContent=f.line;for(const e of $('pick').children)e.setAttribute('aria-checked',e.dataset.k===k);if(!quiet){clear();t0=now}}
 $('pick').innerHTML=Object.keys(FIGHTERS).map(k=>`<button role="radio" data-k="${k}" style="--sw:rgb(${EL[FIGHTERS[k].el][1].map(v=>Math.round(255*v**.45))})">${FIGHTERS[k].name}</button>`).join('');
 $('pick').addEventListener('click',e=>{const b=e.target.closest('button');if(b)choose(b.dataset.k)});
 $('src').addEventListener('input',()=>compile());
 $('reset').addEventListener('click',()=>{$('src').value=FIGHTERS[who].book;compile()});
 $('goCam').addEventListener('click',startCam);
-$('again').addEventListener('click',()=>replay(true));$('rclose').addEventListener('click',()=>replay(false));$('rplay').addEventListener('click',()=>roll(!rolling));$('rback').addEventListener('click',()=>{roll(false);showFrame(shownAt-1)});$('rnext').addEventListener('click',()=>{roll(false);showFrame(shownAt+1)});$('seek').addEventListener('input',e=>{roll(false);showFrame(+e.target.value)});
+$('quizGo').addEventListener('click',quizStart);$('again').addEventListener('click',()=>replay(true));$('rclose').addEventListener('click',()=>replay(false));$('rplay').addEventListener('click',()=>roll(!rolling));$('rback').addEventListener('click',()=>{roll(false);showFrame(shownAt-1)});$('rnext').addEventListener('click',()=>{roll(false);showFrame(shownAt+1)});$('seek').addEventListener('input',e=>{roll(false);showFrame(+e.target.value)});
 $('goMouse').addEventListener('click',()=>{audio();play('mouse')});
 $('quit').addEventListener('click',stop);$('rec').addEventListener('click',record);
-const handIcon=p=>{if(!POSES.includes(p))return`<i>${p.replace(/[&<>"']/g,'')}</i>`;const j=joints(p),pt=q=>`${q.x.toFixed(2)} ${q.y.toFixed(2)}`;return`<svg viewBox="-1 -1.5 2 2.3" aria-hidden="true">${LINKS.slice(1).map(l=>`<path d="M${l.map(i=>pt(j[i])).join('L')}"/>`).join('')}<path d="M${[1,2,3,4].map(i=>pt(j[i])).join('L')}"/><path d="M${[0,1,5,9,13,17,0].map(i=>pt(j[i])).join('L')}"/></svg>`};
+const handIcon=p=>{if(!POSES.includes(p))return`<i>${(GESTS.includes(p)?nice(p):p).replace(/[&<>"']/g,'')}</i>`;const j=joints(p),pt=q=>`${q.x.toFixed(2)} ${q.y.toFixed(2)}`;return`<svg viewBox="-1 -1.5 2 2.3" aria-hidden="true">${LINKS.slice(1).map(l=>`<path d="M${l.map(i=>pt(j[i])).join('L')}"/>`).join('')}<path d="M${[1,2,3,4].map(i=>pt(j[i])).join('L')}"/><path d="M${[0,1,5,9,13,17,0].map(i=>pt(j[i])).join('L')}"/></svg>`};
 let mvOn=false;try{mvOn=localStorage.getItem('kairo.moves')==='1'}catch(e){}
 function listMoves(){const nice={charge:'Charge power',element:`Next element: ${['Ice','Water','Life',FIGHTERS[who].name][nature]}`},esc=t=>t.replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);$('moves').innerHTML=rules.map(r=>`<div data-k="${r.keys.join(r.both?'+':'>')}">${r.keys.map(handIcon).join(`<i>${r.both?'+':'then'}</i>`)}<b>${esc(r.o.name||nice[r.fx]||r.fx)}</b></div>`).join('')}
 function showMoves(on){mvOn=on;try{localStorage.setItem('kairo.moves',on?1:0)}catch(e){}$('moves').hidden=!on||mode==='intro';$('mvBtn').setAttribute('aria-pressed',on)}
@@ -811,7 +830,7 @@ $('poses').addEventListener('click',e=>{const b=e.target.closest('button');if(!b
 addEventListener('keydown',e=>{if(!$('replay').hidden){if(e.code==='Escape'||e.code==='KeyL')replay(false);if(e.target.id!=='seek'&&/^Arrow(Left|Right)$/.test(e.code)){roll(false);showFrame(shownAt+(e.code==='ArrowLeft'?-1:1))}return}if(mode!=='intro'&&e.code==='KeyL'&&!/^(src|tname)$/.test(e.target.id)&&!e.ctrlKey&&!e.metaKey)return replay(true);if(mode!=='intro'&&!/^(src|tname)$/.test(e.target.id)&&!e.ctrlKey&&!e.metaKey&&!e.repeat){if(e.code==='KeyM')showMoves($('moves').hidden);if(e.code==='KeyR')record();if(e.code==='KeyP'||e.code==='Escape')$('more').hidden?pause(!paused):more(false)}if(mode!=='mouse'||/^(src|tname)$/.test(e.target.id)||e.ctrlKey||e.metaKey)return;const p=POSES[+e.key-1];if(p)setPose(p);if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();two()}});
 cv.addEventListener('pointermove',e=>{mouse.x=e.clientX;mouse.y=e.clientY});cv.addEventListener('pointerdown',e=>{mouse.x=e.clientX;mouse.y=e.clientY});
 addEventListener('resize',()=>{size();alloc()});if(boot()){choose(who,true);requestAnimationFrame(t=>{now=t0=t/1000;frame(t)})}
-window.KAIRO={slots,eyes,get rules(){return rules},get log(){return log.map(l=>l.t)},get nature(){return NATURES[nature]},get stats(){return{q,fps,camFps,trackFps,bodyFps,python:eyes.on}},classify,joints,fingers,moveTable,moveNet,frameNumbers,MoveReader,film,moved};
+window.KAIRO={slots,eyes,get rules(){return rules},get log(){return log.map(l=>l.t)},get nature(){return NATURES[nature]},get stats(){return{q,fps,camFps,trackFps,bodyFps,python:eyes.on}},classify,joints,fingers,moveTable,moveNet,frameNumbers,MoveReader,film,moved,get quiz(){return quiz}};
 }
 </script>
 </body>
