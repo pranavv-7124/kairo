@@ -4,6 +4,9 @@ import webbrowser
 
 
 def main() -> None:
+    from .cores import go_first
+
+    go_first()
     ask = argparse.ArgumentParser(prog="kairo", description="See what the computer sees when it looks at your hands.")
     ask.add_argument("--window", action="store_true", help="use a plain OpenCV window instead of the browser")
     ask.add_argument("--source", default="0", help="camera number or video file for --window")

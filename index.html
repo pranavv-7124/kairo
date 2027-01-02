@@ -761,16 +761,22 @@ function openEyes(){return new Promise(ok=>{
   ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.hello){clearTimeout(give);Object.assign(eyes,{on:true,ws,cv:m.opencv,busy:false,taught:m.learned||{}});tell({do:'layers',on:['shape','motion'].filter(k=>show[k])});$('src').value=book(who);compile(true);panel();return ok(true)}hear(m)};
   ws.onerror=()=>{clearTimeout(give);ok(false)};ws.onclose=()=>{clearTimeout(give);if(!eyes.on)return ok(false);eyes.on=eyes.busy=false;eyes.data=null;eyes.gone=true;panel();back();if(mode==='cam')track(++run).catch(()=>{})}})}
 function hear(m){
-  if(m.frame){eyes.busy=false;eyes.at=now;eyes.data=m;ready=true;tally.hand++;if(mode==='cam')delay(now-eyes.sent);feed(m.hands.map(h=>Object.assign(h.points.map(spot),{key:h.key,said:h.gesture,out:h.straight,far:h.far,move:m.moves.find(q=>q.key===h.key)})))}
+  if(m.frame){eyes.busy=false;eyes.got=eyes.sent;ship();eyes.at=now;eyes.data=m;ready=true;tally.hand++;if(mode==='cam')delay(now-eyes.got);feed(m.hands.map(h=>Object.assign(h.points.map(spot),{key:h.key,said:h.gesture,out:h.straight,far:h.far,move:m.moves.find(q=>q.key===h.key)})))}
   if(m.teaching)$('tgo').textContent=m.teaching.done<1?`${Math.round(m.teaching.done*100)}%`:'Record';
   if(m.learned){const fresh=Object.keys(m.learned).filter(n=>!(n in eyes.taught));eyes.taught=m.learned;$('tgo').textContent='Record';for(const n of fresh)if(!new RegExp(`^${n}\\s*:`,'m').test($('src').value))$('src').value+=`\n${n}: core "${n[0].toUpperCase()+n.slice(1)}"\n`;if(fresh.length)compile();panel()}
   if(m.test)results(m.test)}
 function results(t){const box=$('result');box.textContent='';if(typeof t==='string'){box.textContent=t;return}
   const p=document.createElement('p');p.textContent=`${Math.round(t.right/t.total*100)}% right on takes it had not seen (${t.right} of ${t.total} frames)`;const tb=document.createElement('table'),row=(c,tag)=>{const e=tb.insertRow();c.forEach((v,i)=>{const x=document.createElement(i&&tag!=='th'?'td':'th');x.textContent=v;e.append(x)});return e};
   row(['',...t.names,'unsure'],'th');t.table.forEach((r,i)=>{const sum=r.reduce((a,b)=>a+b,0)||1,e=row([t.names[i],...r]);r.forEach((v,j)=>{const a=v/sum;e.cells[j+1].style.background=j===i?`rgba(70,190,130,${.12+a*.6})`:v?`rgba(255,90,42,${.15+a*.7})`:''})});box.append(p,tb)}
-const shot=document.createElement('canvas'),sx2=shot.getContext('2d');
-function look(){                                  // one small mirrored picture at a time; the page never waits
-  if(eyes.busy||eyes.ws.readyState!==1)return;eyes.busy=true;eyes.sent=now;shot.width=512;shot.height=Math.round(512*cam.videoHeight/cam.videoWidth);sx2.setTransform(-1,0,0,1,512,0);sx2.drawImage(cam,0,0,512,shot.height);shot.toBlob(b=>{if(b&&eyes.on)eyes.ws.send(b);else eyes.busy=false},'image/jpeg',.75)}
+/* Frames go to Python as raw pixels, made in a worker: compressing them on the page's own thread cost more time than the vision itself.
+   The next frame is made ready while Python still works on the last one, so neither side waits. */
+const CUT=`let c,x;onmessage=e=>{const{f,at,w,h}=e.data;if(!c||c.width!==w||c.height!==h){c=new OffscreenCanvas(w,h);x=c.getContext('2d',{willReadFrequently:true})}x.setTransform(-1,0,0,1,w,0);x.drawImage(f,0,0,w,h);f.close();const d=x.getImageData(0,0,w,h).data,o=new Uint8Array(d.length+8);o.set([75,82,65,87,w>>8,w&255,h>>8,h&255]);o.set(d,8);postMessage({b:o.buffer,at},[o.buffer])}`;
+let cutter=null,cutting=false,next1=null;
+function ship(){if(!next1||eyes.busy||!eyes.on||eyes.ws.readyState!==1)return;if(now-next1.at>.12){next1=null;return}eyes.busy=true;eyes.sent=next1.at;eyes.ws.send(next1.b);next1=null}
+function look(){
+  if(cutting||eyes.ws.readyState!==1)return;
+  if(!cutter){cutter=new Worker(URL.createObjectURL(new Blob([CUT],{type:'text/javascript'})));cutter.onmessage=e=>{cutting=false;next1=e.data;ship()};cutter.onerror=()=>{cutting=false}}
+  cutting=true;const at=now,w=512,h=Math.round(512*cam.videoHeight/cam.videoWidth);createImageBitmap(cam,{resizeWidth:w,resizeHeight:h,resizeQuality:'low'}).then(f=>cutter.postMessage({f,at,w,h},[f])).catch(()=>{cutting=false})}
 
 /* ---------- on-screen text ---------- */
 function hud(){
@@ -900,7 +906,7 @@ $('pick').addEventListener('click',e=>{const b=e.target.closest('button');if(b)c
 $('src').addEventListener('input',()=>compile());
 $('reset').addEventListener('click',()=>{$('src').value=FIGHTERS[who].book;compile()});
 $('goCam').addEventListener('click',startCam);
-$('panelBtn').addEventListener('click',()=>panelOn(cls.contains('nopanel')));$('cleanBtn').addEventListener('click',()=>cleanView(true));$('cleanBack').addEventListener('click',()=>cleanView(false));$('cleanMoves').addEventListener('click',()=>showMoves($('moves').hidden));try{if(localStorage.getItem('kairo.panel')==='0')panelOn(false,false)}catch(e){}
+for(const id of['mvBtn','again','rec','panelBtn','cleanBtn'])$(id).addEventListener('click',()=>more(false));$('see').addEventListener('pointerdown',()=>more(false));$('panelBtn').addEventListener('click',()=>panelOn(cls.contains('nopanel')));$('cleanBtn').addEventListener('click',()=>cleanView(true));$('cleanBack').addEventListener('click',()=>cleanView(false));$('cleanMoves').addEventListener('click',()=>showMoves($('moves').hidden));try{if(localStorage.getItem('kairo.panel')==='0')panelOn(false,false)}catch(e){}
 $('quizGo').addEventListener('click',quizStart);$('again').addEventListener('click',()=>replay(true));$('rclose').addEventListener('click',()=>replay(false));$('rplay').addEventListener('click',()=>roll(!rolling));$('rback').addEventListener('click',()=>{roll(false);showFrame(shownAt-1)});$('rnext').addEventListener('click',()=>{roll(false);showFrame(shownAt+1)});$('seek').addEventListener('input',e=>{roll(false);showFrame(+e.target.value)});
 $('goMouse').addEventListener('click',()=>{audio();play('mouse')});
 $('quit').addEventListener('click',stop);$('rec').addEventListener('click',record);

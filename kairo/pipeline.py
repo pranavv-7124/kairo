@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .cores import Cores
 from .distance import distance
 from .fingers import hand_size
 from .gestures import GestureMemory, by_rules, features, straight, bends
@@ -46,6 +47,7 @@ class Pipeline:
         self.tracker, self.shape, self.motion = HandTracker(), ShapeReader(), MotionReader()
         self.memory = GestureMemory(memory)
         self.net, self.followed = MoveNet(), {}
+        self.cores = Cores()
         self.layers = {"shape", "motion"}
         self.teaching: tuple[str, list] | None = None
         self.compare = deque(maxlen=300)
@@ -67,6 +69,8 @@ class Pipeline:
         start = time.perf_counter()
         hands = self.tracker(frame)
         ms["network"] = (time.perf_counter() - start) * 1000
+        if hands and self.tracker.looks == len(hands):
+            self.cores.took(ms["network"] / len(hands))
 
         classic = moving = 0.0
         self.followed = {k: f for k, f in self.followed.items() if now - f.seen < 1}

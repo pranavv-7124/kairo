@@ -45,6 +45,16 @@ def command(eyes: Pipeline, ask: dict) -> dict:
     return {"learned": {n: len(t) for n, t in eyes.memory.takes.items()}}
 
 
+def picture(message: bytes) -> np.ndarray | None:
+    """Raw pixels ("KRAW", width, height, RGBA) or any compressed picture."""
+    if message[:4] == b"KRAW" and len(message) > 8:
+        w, h = int.from_bytes(message[4:6], "big"), int.from_bytes(message[6:8], "big")
+        if w * h * 4 != len(message) - 8 or not w * h or max(w, h) > 1920:
+            return None
+        return cv2.cvtColor(np.frombuffer(message, np.uint8, offset=8).reshape(h, w, 4), cv2.COLOR_RGBA2BGR)
+    return cv2.imdecode(np.frombuffer(message, np.uint8), cv2.IMREAD_COLOR) if message else None
+
+
 async def talk(socket, eyes: Pipeline):
     await socket.send(json.dumps({"hello": "kairo", "opencv": cv2.__version__, **command(eyes, {})}))
     eyes.tracker.reset()
@@ -57,7 +67,7 @@ async def talk(socket, eyes: Pipeline):
                 except (ValueError, AttributeError):
                     reply = {"error": "That message was not understood."}
             else:
-                frame = cv2.imdecode(np.frombuffer(message, np.uint8), cv2.IMREAD_COLOR)
+                frame = picture(message)
                 if frame is None or max(frame.shape) > 1920:
                     reply = {"error": "That picture could not be read."}
                 else:
@@ -79,7 +89,7 @@ async def run(port: int = 7124, ready=None) -> None:
             await talk(socket, eyes)
 
     allowed = [f"http://127.0.0.1:{port}", f"http://localhost:{port}"]
-    async with serve(one_at_a_time, "127.0.0.1", port, origins=allowed, process_request=page, max_size=2_000_000):
+    async with serve(one_at_a_time, "127.0.0.1", port, origins=allowed, process_request=page, max_size=9_000_000, compression=None):
         if ready:
             ready(f"http://127.0.0.1:{port}")
         await asyncio.get_running_loop().create_future()

@@ -77,7 +77,7 @@ class HandTracker:
         self.anchors = anchors()
         self.most, self.find_above = most, find_above
         self.trust, self.keep_above = trust, keep_above  # a new hand must convince, a known one only must not vanish
-        self.next_key = 1
+        self.next_key, self.looks = 1, 0
         self.reset()
 
     def reset(self) -> None:
@@ -119,6 +119,7 @@ class HandTracker:
         return found
 
     def read_joints(self, frame: np.ndarray, box, least: float) -> Hand | None:
+        self.looks += 1
         centre, size, angle = box
         half = size / 2
         right = np.array([np.cos(angle), np.sin(angle)]) * half
@@ -161,10 +162,12 @@ class HandTracker:
     def __call__(self, frame: np.ndarray) -> list[Hand]:
         frame = brighten(frame)
         self.since_scan += 1
+        self.looks = 0  # network runs in this frame: above one per hand, or a palm search, means extra work
         seen = sum(t.lost == 0 for t in self.tracks)
         missing = any(t.lost > 0 for t in self.tracks)
         if seen < self.most and self.since_scan > (1 if not seen else 3 if missing else 12):
             self.since_scan = 0
+            self.looks += 9
             for box in self.find_palms(frame):
                 self.welcome(box)
         hands, kept = [], []
