@@ -49,6 +49,12 @@ A hand that is only passing by is not giving an order. Across 80 clips of hands 
 
 Swipes, waves, pushes and grabs have not yet been measured on recordings of real people. That is the next step.
 
+## Hold it, throw it, catch it
+
+A sun, a water globe or a black hole is a thing of its own. It rests in the open palm and stays there while the hand moves, even when a blurred frame hides the pose for a moment. Flick the hand and it flies the way the hand was going at its fastest. Put the other open hand in its way to catch it.
+
+The picture on screen is always newer than the last hand reading, so Kairo measures that delay and places the object where the hand should be by now. In a simulation at 20 readings a second, that cut the gap between palm and object by about 80% in slow movement and by half in quick movement.
+
 ## Look again, slowly
 
 **Replay** keeps the last five seconds. Step through them frame by frame to see the joints, the gesture and the moment a move was recognised.
