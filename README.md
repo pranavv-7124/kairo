@@ -10,7 +10,7 @@ A computer vision project in Python and OpenCV, with a live view that peels the 
 
 </div>
 
-## One hand, five ways of seeing it
+## One hand, six ways of seeing it
 
 | Layer | What it shows | How |
 |---|---|---|
@@ -18,11 +18,50 @@ A computer vision project in Python and OpenCV, with a live view that peels the 
 | **Motion** | Which way everything is moving | Dense optical flow (Farneback) |
 | **Joints** | 21 points and the angle at each finger | Two neural networks run by OpenCV's `dnn` module |
 | **Reasons** | The gesture, how sure it is, and why | Readable rules, or the examples it was taught |
+| **Trail** | The path of the hand, and the move it made | A small network trained for this project |
 | **Effects** | Fire, ice, water and vines that follow the hand | Fluid simulation in WebGL 2 |
 
 Each layer can be switched on and off while it runs.
 
 ![The joints layer with finger angles and the decision panel](docs/shots/layers.webp)
+
+## It understands movement
+
+![A swipe to the right, with the trail of the hand](docs/shots/moves.webp)
+
+Eleven moving gestures: **swipe** left, right, up and down, **clockwise** and **anticlockwise** circles, **wave**, **push**, **pull**, **grab** and **release**. Any of them can be tied to an effect.
+
+The last 1.6 seconds of a hand become a small table that does not depend on where the hand is, how big it looks or how fast the camera runs. A network of about 50,000 numbers reads it in around a millisecond, with plain numpy in Python and plain JavaScript in the page.
+
+It learned from 2.7 million examples. The hand shapes are real. The movement is generated, along with everything that goes wrong in real life: uneven frame rates, shake, lost frames, hands that drift, fidget, or come back after a swipe.
+
+| Exam | Result |
+|---|---|
+| Generated streams with hand shapes it never saw | 95.1% of 2,420 moves right, 1.6% mixed up |
+| A photographed hand, moved by computer with blur, noise and dim light, through the whole pipeline | 132 of 135 right, and silent in 30 of 30 clips without a move |
+| Real recorded fingertips drawing circles | 90 to 95% anticlockwise, 71 to 86% clockwise, never the wrong way round |
+
+Swipes, waves, pushes and grabs have not yet been measured on recordings of real people. That is the next step.
+
+## Look again, slowly
+
+**Replay** keeps the last five seconds. Step through them frame by frame to see the joints, the gesture and the moment a move was recognised.
+
+## Steadier, and harder to lose
+
+| | Before | Now |
+|---|---|---|
+| At least one hand followed, normal light | 89% | 96% |
+| Both hands followed, normal light | 54% | 83% |
+| At least one hand followed, dim light | 61% | 90% |
+| Both hands followed, blurred by fast movement | 14% | 73% |
+| Pointing read correctly, real hands | 79% | 83% |
+| OK sign read correctly, real hands | 61% | 100% |
+| Shake left in a resting hand, simulated | all of it | about a third |
+
+Tracking was measured on one 70-frame clip, poses on 4,787 recorded hands. The finger reader is scored only on stretches of recording it did not learn from.
+
+Kairo also estimates how far away the hand is. `solvePnP` on the network's 3-D hand was tried first, and a simple comparison with known palm proportions turned out three times steadier, so the simple one stayed.
 
 ## Teach it your own gesture
 
@@ -43,6 +82,8 @@ webcam ─► browser ─► small frames ─► Python and OpenCV
              ▲                         hands.py     find palms, place joints, follow them
              │                         shape.py     colour, outline, fingers
              │                         motion.py    optical flow
+             │                         moves.py     swipes, circles, waves
+             │                         steady.py    calm joints without lag
              └──── what it saw ◄────── gestures.py  decide, learn, test itself
 ```
 
@@ -61,14 +102,18 @@ python -m kairo --window   # the same eyes in a plain OpenCV window
 python -m pytest           # tests
 ```
 
-`index.html` also opens by itself and reads hands in the browser, without Shape, Motion and teaching.
+To train the networks again: `pip install jax`, then `python -m train.fingers`, `python -m train.moves`, `python -m train.exam` and `python -m train.export`.
+
+`index.html` also opens by itself and reads hands and moves in the browser, without Shape, Motion and teaching.
 
 ## Known limits
 
 - OpenCV 5 does not yet return every output of these two networks, so Kairo uses OpenCV 4.
 - Touching or blurred fingers fool the outline reader. The joints usually survive.
-- Accuracy has been checked on short clips, not yet on many people or lighting conditions.
+- Closed fists seen from behind are still lost at times.
+- Distance assumes a common webcam lens and an adult hand, so it is a good guess, not a ruler.
+- Accuracy has been checked on short clips, not yet on many people.
 
-The two networks come from Google's MediaPipe under the Apache License 2.0. See [models/NOTICE.md](models/NOTICE.md). The earlier game version lives on in the `game-v1` branch.
+The two hand networks come from Google's MediaPipe, and the real hand recordings from Kazuhito Takahashi's and Nikita Kiselov's gesture project, both under the Apache License 2.0. See [models/NOTICE.md](models/NOTICE.md). The earlier game version lives on in the `game-v1` branch.
 
 Some effects flash brightly. Reduced-motion settings turn the flashes off.
