@@ -14,7 +14,13 @@ Real-time hand understanding with **Python and OpenCV**. One ordinary webcam, no
 ![JAX](https://img.shields.io/badge/Trained_with-JAX-ff5a2a?style=for-the-badge)
 ![WebGL 2](https://img.shields.io/badge/WebGL-2-990000?style=for-the-badge&logo=webgl&logoColor=white)
 
-**[▶ Watch the 26-second demo, with sound](docs/media/kairo-demo.mp4)**
+<details>
+<summary><b>▶ Watch the full 26-second demo</b> (brief bright flashes)</summary>
+<br>
+<img src="docs/media/demo.webp" alt="The full demo: holding and throwing a sun, fire, ice, water, two hands, and what the computer sees" width="640">
+<br>
+<a href="https://github.com/pranavv-7124/kairo/raw/main/docs/media/kairo-demo.mp4">Download it with sound</a>
+</details>
 
 **21** joints on each hand &nbsp;·&nbsp; **7** poses &nbsp;·&nbsp; **11** moving gestures &nbsp;·&nbsp; **and it learns yours**
 
