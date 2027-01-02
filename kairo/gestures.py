@@ -1,19 +1,23 @@
 """Turn 21 joints into a decision, and learn new gestures from a few seconds of example.
 
-Built-in gestures use readable rules about which fingers are straight. Taught gestures use
+Built-in gestures use readable rules about which fingers are out. Taught gestures use
 nearest neighbours: a new hand is compared with the examples recorded for each name. That
 learns instantly, works with little data, and can say "I don't know".
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
 
+from .fingers import FingerReader
+
 NAMES = ["thumb", "index", "middle", "ring", "little"]
 CHAINS = [[0, 1, 2, 3, 4], [0, 5, 6, 7, 8], [0, 9, 10, 11, 12], [0, 13, 14, 15, 16], [0, 17, 18, 19, 20]]
 RULES = {"0000": "fist", "1111": "open", "1000": "point", "1100": "peace", "1001": "horns", "0001": "shaka"}
+PINCH = 0.35  # thumb to index tip, as a share of the palm
 
 
 @dataclass
@@ -52,23 +56,21 @@ def features(points: np.ndarray, right: bool) -> np.ndarray:
     return np.concatenate([p[1:].ravel(), bends(points) / 90, spread]).astype(np.float32)
 
 
+@lru_cache(maxsize=1)
+def reader() -> FingerReader:
+    return FingerReader()
+
+
 def straight(points: np.ndarray) -> list[float]:
     """How straight each finger is, from 0 (curled in) to 1 (fully out)."""
-    size = np.hypot(*(points[9] - points[0])) or 1.0
-    out = []
-    thumb = (np.hypot(*(points[4] - points[17])) / (np.hypot(*(points[3] - points[17])) + 1e-6) - 1.0) * 6
-    out.append(float(np.clip(thumb, 0, 1)) if np.hypot(*(points[4] - points[5])) > 0.4 * size else 0.0)
-    for chain in CHAINS[1:]:
-        ratio = np.hypot(*(points[chain[4]] - points[0])) / (np.hypot(*(points[chain[2]] - points[0])) + 1e-6)
-        out.append(float(np.clip((ratio - 0.92) / 0.4, 0, 1)))
-    return out
+    return reader()(points[None])[0].tolist()
 
 
-def by_rules(points: np.ndarray) -> Decision:
-    out = straight(points)
+def by_rules(points: np.ndarray, out: list[float] | None = None) -> Decision:
+    out = out or straight(points)
     size = np.hypot(*(points[9] - points[0])) or 1.0
     pinch = np.hypot(*(points[4] - points[8])) / size
-    if pinch < 0.3 and out[1] > 0.15 and max(out[2:]) > 0.5:
+    if pinch < PINCH and sum(v > 0.5 for v in out[2:]) >= 2:
         return Decision("pinch", float(np.clip(1.3 - pinch * 2, 0.5, 0.99)), ["thumb and index tips touch"])
     name = RULES.get("".join(str(int(v > 0.5)) for v in out[1:]), "")
     sure = float(np.prod([0.5 + abs(v - 0.5) for v in out[1:]]))
