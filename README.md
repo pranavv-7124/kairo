@@ -37,9 +37,15 @@ It learned from 2.7 million examples. The hand shapes are real. The movement is 
 
 | Exam | Result |
 |---|---|
-| Generated streams with hand shapes it never saw | 95.1% of 2,420 moves right, 1.6% mixed up |
-| A photographed hand, moved by computer with blur, noise and dim light, through the whole pipeline | 132 of 135 right, and silent in 30 of 30 clips without a move |
+| Generated streams with hand shapes it never saw | 94.7% of 2,420 moves right, 1.8% mixed up |
+| A photographed hand, moved by computer with blur, noise and dim light, through the whole pipeline | 106 of 108 right, and silent in 24 of 24 clips without a move |
 | Real recorded fingertips drawing circles | 90 to 95% anticlockwise, 71 to 86% clockwise, never the wrong way round |
+
+A hand that is only passing by is not giving an order. Across 80 clips of hands trembling, swaying, and entering or leaving the picture, Kairo named a move by mistake 3 times.
+
+**Test my moves** lets anyone repeat the exam on themselves: Kairo asks for each gesture twice, mixes in moments of holding still, and shows what it got right, missed or misread.
+
+![The self-test with a score for every move, done here with a model hand](docs/shots/test.webp)
 
 Swipes, waves, pushes and grabs have not yet been measured on recordings of real people. That is the next step.
 
